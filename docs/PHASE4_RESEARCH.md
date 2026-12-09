@@ -129,6 +129,21 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   Optional: a looking-up picture.
 - Caption note for this view: "front view, head tilted down, eyes lowered, holding a white mug
   with both hands at chest height, slight smile".
+- 2026-12-09, task #10: "looking up, hands" photo, 1056x938 (measured), saved at
+  `teambot/runtime/default/files/task-10/photo-68.jpg` (git-ignored; copy it to
+  `samples/phase4/main_front.jpg`). Same character, sweater, jeans and room. Body and face
+  front-on, chin very slightly raised (a few degrees, not a real looking-up pose), eyes
+  straight to camera, small closed-mouth smile. Both hands **open and empty, palms up**, in a
+  "talking" gesture just below chest height, all ten fingers visible and apart. Good: this is
+  the **main waist-up front picture we were missing**: face sharp (~190 px), eyes to camera,
+  soft even light, open hands with clear fingers, no props. Limits: head is basically level, so
+  it does not cover the looking-up pose; hands are a bit low (lower chest / stomach) and small
+  (~140 px each), so still not a hands close-up; background busy; a little under 1280 px wide.
+  Use it as the **main reference picture**. Extras are left, right, down (3). Still need: a
+  hands close-up and rights confirmation. Optional: a real looking-up picture (head tipped back
+  15-20 degrees, eyes up).
+- Caption note for this view: "front view, eyes to camera, slight smile, both hands open with
+  palms up at chest height in a talking gesture".
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
