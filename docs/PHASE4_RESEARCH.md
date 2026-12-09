@@ -33,3 +33,34 @@ Banned as before: InsightFace, pyvirtualcam, CodeFormer, FLUX.1-dev, XPose.
 3. Decide on GUAVA only with the owner (paid SMPL-X licence first, then test).
 4. Ask the owner for pictures/video once the model is chosen (see the reply of 2026-10-28:
    waist-up, hands visible, same character/outfit/light, 1024+ px, plus a waist-up webcam clip).
+
+## Status check (2026-12-09)
+
+- Wan-Animate-2 README still lists only Base + Distillation weights
+  (`Wan-AI/Wan2.2-Animate-2-14B`, `...-Diffusers`, `...-Distilled-Diffusers`). **Lite: still no
+  weights, no date.** Repo licence Apache 2.0; check each HF model card before use.
+- Distilled settings: 10 steps, guidance 1.0, Euler. Example size 640x800, output 24 fps.
+  The README wants a text caption describing the character's look + background (not actions).
+
+## What the team must provide to start Phase 4
+
+Put files in `samples/phase4/` (git-ignored, never committed).
+
+1. **Character pictures** (we must own them or have commercial rights; no real-person likeness
+   without written consent):
+   - 1 main picture: waist-up, front-facing, both hands visible and open (e.g. at chest
+     height), plain or simple background, 1024 px or bigger, sharp, even light.
+   - 3-5 extra pictures of the **same** character, outfit and light: slight left/right turn,
+     hands in different poses (pointing, waving, fingers spread), one close-up of the hands.
+2. **Driving video** (a real person = us, the "webcam" side):
+   - 30-60 s, waist-up, landscape 16:9 (like a stream), 1080p, 30 fps, camera not moving.
+   - Hands **inside the picture** the whole time (the old `talk.mp4` has them out of frame):
+     talking gestures, counting on fingers, waving, pointing, hands crossing the face once.
+   - Plain background, good front light, sleeves that don't hide the wrists.
+3. **A short text** describing the character (hair, clothes, colours, background) for the
+   caption. Claude can draft it from the picture.
+4. **Owner decisions:**
+   - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
+     (roughly a few USD per hour; check the price on the page). Owner starts/stops the pod as before.
+   - GUAVA (real-time, local-capable) needs a paid commercial SMPL-X licence (Meshcapade,
+     from ~EUR 1,500/yr). Yes or no to look into it, or wait for Wan-Animate-2-Lite.
