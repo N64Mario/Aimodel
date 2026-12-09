@@ -184,6 +184,11 @@ Last updated: 2026-10-22
   character, waist-up, front-on, head down, both hands holding a mug at chest height. Counts as
   an extra (3 extras now: left, right, down). Still need: main front waist-up with both hands
   open and empty at chest height, eyes to camera; hands close-up; rights confirmation.
+- 2026-12-09 (Claude 2, task #10): got the "looking up, hands" photo, 1056x938. Same
+  character, waist-up, front-on, eyes to camera, both hands open palms up near chest height.
+  Head is only slightly raised, so it is not a real looking-up view, but it is the main front
+  picture we were missing. Still need: hands close-up, rights confirmation. Optional: a real
+  looking-up picture.
 
 ## Waiting on the owner before Phase 2
 
