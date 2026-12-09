@@ -86,6 +86,19 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   picture (hands open at chest height, >= 1024 px), a hands close-up, and rights confirmation.
 - Caption update: add "dark-blue slim jeans and white sneakers, standing on a beige rug, light
   wooden floor, grey sofa" when the full-body picture is used.
+- 2026-12-09, task #7: left-side photo, roughly 1056x940 (size read from the preview, not
+  measured), saved at `teambot/runtime/default/files/task-7/photo-56.jpg` (git-ignored; copy it
+  to `samples/phase4/extra_left34.jpg`). Same character, sweater and room. It is a
+  three-quarter view (head turned about 45 degrees to picture-left, body about 30 degrees), not
+  a full profile. Good: **waist-up framing, the same as our driving video**, face large and sharp
+  (~200 px), hands in the picture, soft even light, mouth closed. Limits: the hands are clasped
+  together at the waist, so the fingers overlap and can't be counted (bad for learning hands);
+  eyes look sideways, away from the camera; background still busy; a little under 1280 px wide.
+  Use it as one of the 3-5 extras (gives the model the side of the face and hair). Still need:
+  the main waist-up front picture with open hands at chest height, a hands close-up, ideally a
+  matching right-side picture, and rights confirmation.
+- Caption note for this view: "three-quarter view facing left, hands loosely clasped at the
+  waist, looking off to the side".
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
