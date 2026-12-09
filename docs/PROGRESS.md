@@ -169,6 +169,9 @@ Last updated: 2026-10-22
 - 2026-12-09 (Claude 2, task #5): got the front-view reference photo. Checked it against the list
   and drafted the caption (`docs/PHASE4_RESEARCH.md` -> "Received so far"). Fine for Phase 3;
   for Phase 4 still need a waist-up version with hands visible, 3-5 extras, rights confirmation.
+- 2026-12-09 (Claude 2, task #6): got the full-body reference photo (864x1152). Same character,
+  hands visible but down at the hips, face small. Counts as an extra picture; main waist-up
+  picture with hands at chest height, a hands close-up and rights confirmation still needed.
 
 ## Waiting on the owner before Phase 2
 
