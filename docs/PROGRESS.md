@@ -210,6 +210,12 @@ Last updated: 2026-10-22
   on the PC and running Python needs a permission OK on the PC that the bot can't get.
   Open: do hands stay in frame; file name looks like someone's social-media post, so for
   tests only, and confirm it is OK to use. Portrait is workable (crop/pad), 84 s can be trimmed.
+- 2026-12-09 (Claude 2, task #19): Team: "use what is available, we just need to run tests".
+  Decided: `samples/phase4/driving.mp4` is the driving video as-is (tests only, never shipped);
+  the 7 pictures are the character set. GUAVA skipped (needs a paid SMPL-X licence). Phase 4
+  inputs are complete. Next: RunPod test of Wan-Animate-2 distilled (plan step 1 in
+  `docs/PHASE4_RESEARCH.md`), using driving.mp4 instead of talk.mp4. Needs the owner to rent
+  the pod (it costs money) and terminate it after.
 
 ## Waiting on the owner before Phase 2
 

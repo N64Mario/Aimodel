@@ -31,6 +31,8 @@ Banned as before: InsightFace, pyvirtualcam, CodeFormer, FLUX.1-dev, XPose.
 2. **Watch for Wan-Animate-2-Lite weights.** The pipeline is built so the body model is a
    swappable renderer (same `needs` interface as LivePortrait), so Lite can drop in.
 3. Decide on GUAVA only with the owner (paid SMPL-X licence first, then test).
+   **2026-12-09: skipped for now** (team: use what is available, no paid licence).
+   Test inputs: `samples/phase4/driving.mp4` (84 s, 1080x1920) + the 7 pictures there.
 4. Ask the owner for pictures/video once the model is chosen (see the reply of 2026-10-28:
    waist-up, hands visible, same character/outfit/light, 1024+ px, plus a waist-up webcam clip).
 
