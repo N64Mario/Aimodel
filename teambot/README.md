@@ -68,6 +68,28 @@ to it with `/task@ItsBotName …` or `@ItsBotName …`. Plain `/task` then goes 
 Press `Win + R`, type `shell:startup`, Enter. In that folder: right-click → New → Shortcut → pick
 `teambot\start.bat`. Close the window to stop the bot.
 
+## Privacy (on by default: `"privacy": true`)
+
+The Claude that the bot starts can only work on **this project**:
+- File tools (read, search, edit) only work inside the project folder. Other folders, other
+  projects and the user profile are blocked.
+- None of the PC owner's own Claude setup is loaded: no connectors (Gmail, Drive, Calendar…),
+  no Chrome, no hooks, no plugins or skills, no memory.
+- Commands that could peek outside the project (`git -C`, `git config --global`, `python -c`,
+  `node -e`, …) are blocked. `cat`, `ls`, `curl`, `ssh` etc. are not allowed at all.
+- Claude is told never to share names, emails, location, time zone, PC name, other projects or
+  plan details, and to refuse if asked.
+- A last filter blanks out the owner's Claude account email/name, git name/email, Windows user
+  name, PC name and home folder in **every** message to Telegram (shown as `[hidden]`). Add more
+  words to `"redact"` if you like.
+- Plan usage stays private (`"share_usage": false`). The group only hears "paused" when the
+  limit is hit.
+- Commits made by the bot use UTC time, so no time zone shows on GitHub.
+
+Honest limit: Claude can still run the project's own code (python/node/uv) and that code runs as
+you. So only `/allow` people you trust, and keep `allowed_tools` small. For RunPod tests add
+`"Bash(ssh *)"` to `allowed_tools` on that PC only when needed.
+
 ## Settings (config.json)
 
 | Setting | Meaning |
