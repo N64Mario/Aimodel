@@ -46,6 +46,15 @@ Banned as before: InsightFace, pyvirtualcam, CodeFormer, FLUX.1-dev, XPose.
 
 Put files in `samples/phase4/` (git-ignored, never committed).
 
+**Big files (task #17):** anything over the 20 MB Telegram limit (e.g. the driving video) is
+copied by hand straight into `samples/phase4/` on the project PC (USB stick, cloud drive
+download, etc.), then the team tells Claude the file name in Telegram. No size limit, nothing
+leaves the PC, git ignores the folder. Suggested name: `samples/phase4/driving.mp4`. The 7
+pictures received so far are already copied there (`main_front.jpg`, `main_fullbody.jpg`,
+`extra_front_old.jpg`, `extra_left34.jpg`, `extra_right.jpg`, `extra_down.jpg`,
+`extra_hands.jpg`). Note: this folder is only on this PC, so a cloud pod needs the files
+uploaded at test time (the RunPod script does that, not git).
+
 1. **Character pictures** (we must own them or have commercial rights; no real-person likeness
    without written consent):
    - 1 main picture: waist-up, front-facing, both hands visible and open (e.g. at chest

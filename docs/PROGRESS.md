@@ -201,6 +201,9 @@ Last updated: 2026-10-22
   product. Rights item closed for tests (shipped character must be re-made with a
   commercial-OK tool later). Picture set is enough; no more pictures needed. Next blocker: the
   driving video (30-60 s, waist-up, 16:9, hands in frame) + RunPod OK + GUAVA yes/no.
+- 2026-12-09 (Claude 2, task #17): Leo asked to save files in a PC folder instead of Telegram.
+  Yes: big files (driving video) go by hand into `samples/phase4/` (git-ignored, no size
+  limit), e.g. `driving.mp4`, then tell Claude the name. Copied the 7 received pictures there.
 
 ## Waiting on the owner before Phase 2
 
