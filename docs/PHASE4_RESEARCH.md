@@ -113,6 +113,22 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   open at chest height, a hands close-up, and rights confirmation.
 - Caption note for this view: "near-profile view facing right, right hand tucking hair behind
   the ear, looking off to the side".
+- 2026-12-09, task #9: looking-down photo, 1056x938 (measured), saved at
+  `teambot/runtime/default/files/task-9/photo-66.jpg` (git-ignored; copy it to
+  `samples/phase4/extra_down.jpg`). Same character, sweater, jeans and room. Body and face
+  front-on, head tipped down about 15-20 degrees, eyes almost closed looking down at a white mug
+  held in both hands at chest height, small closed-mouth smile. Good: **waist-up framing like
+  the side pictures**, face sharp (~190 px), soft even light, both hands in view at chest
+  height with clear fingers and nails, shows the eyelids and the top of the head/hair parting
+  (helps when the user looks down at notes or a keyboard). Limits: the hands hold a mug, so
+  fingers are curled and partly hidden (not the open-hands main picture); the mug is a prop the
+  model may copy into other frames; eyes nearly closed; background still busy; a little under
+  1280 px wide. Use it as one of the 3-5 extras (covers the downward head pose). With left,
+  right and down we now have 3 extras. Still need: the main waist-up front picture with both
+  hands open and empty at chest height, eyes to camera; a hands close-up; rights confirmation.
+  Optional: a looking-up picture.
+- Caption note for this view: "front view, head tilted down, eyes lowered, holding a white mug
+  with both hands at chest height, slight smile".
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours

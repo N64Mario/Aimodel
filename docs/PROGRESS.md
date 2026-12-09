@@ -180,6 +180,10 @@ Last updated: 2026-10-22
   Same character, waist-up, face sharp, one open hand at the ear. Counts as an extra picture;
   left + right side pair is now done. Still need: main front waist-up with both hands open at
   chest height, hands close-up, rights confirmation.
+- 2026-12-09 (Claude 2, task #9): got the looking-down reference photo, 1056x938. Same
+  character, waist-up, front-on, head down, both hands holding a mug at chest height. Counts as
+  an extra (3 extras now: left, right, down). Still need: main front waist-up with both hands
+  open and empty at chest height, eyes to camera; hands close-up; rights confirmation.
 
 ## Waiting on the owner before Phase 2
 
