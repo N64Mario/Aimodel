@@ -59,6 +59,22 @@ Put files in `samples/phase4/` (git-ignored, never committed).
    - Plain background, good front light, sleeves that don't hide the wrists.
 3. **A short text** describing the character (hair, clothes, colours, background) for the
    caption. Claude can draft it from the picture.
+### Received so far
+
+- 2026-12-09, task #5: front-view photo, 1280x1138, saved at
+  `teambot/runtime/default/files/task-5/photo-51.jpg` (git-ignored; copy it to
+  `samples/phase4/main_front.jpg`). Good: sharp, front-facing, even soft light, neutral face,
+  mouth closed, eyes open. Missing for Phase 4: it is chest-up and the **hands are not in the
+  picture**, the background is busy (shelf, plant, painting), and 1280 px wide is the minimum.
+  Usable now as a Phase 3 (head + shoulders) LivePortrait source. Still need: a waist-up version
+  with open hands at chest height, same person/outfit/light, plus the 3-5 extra pictures.
+  Rights: confirm we own it (e.g. made by us with a commercial-OK generator) and it is not a
+  real person's likeness.
+- Draft caption (item 3): "A young woman with long, wavy dark-brown hair parted in the middle,
+  hazel-green eyes, light skin with a few freckles and natural makeup, wearing a navy-blue
+  ribbed knit crew-neck sweater. Bright, cosy room with white walls, a framed mountain-lake
+  painting, a green potted plant and a white bookshelf. Soft, even daylight."
+
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
      (roughly a few USD per hour; check the price on the page). Owner starts/stops the pod as before.

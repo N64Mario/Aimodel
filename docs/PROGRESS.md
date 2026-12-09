@@ -166,6 +166,9 @@ Last updated: 2026-10-22
 - 2026-12-09 (Claude 2, task #4): TeamBot now also accepts videos, GIFs, video notes, audio and
   voice clips (before: only photos/files). Limit: one file per message, 20 MB. Files stay in
   `teambot/runtime/` (gitignored); bigger material needs a link. Bot must be restarted to pick it up.
+- 2026-12-09 (Claude 2, task #5): got the front-view reference photo. Checked it against the list
+  and drafted the caption (`docs/PHASE4_RESEARCH.md` -> "Received so far"). Fine for Phase 3;
+  for Phase 4 still need a waist-up version with hands visible, 3-5 extras, rights confirmation.
 
 ## Waiting on the owner before Phase 2
 
