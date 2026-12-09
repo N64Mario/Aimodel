@@ -107,6 +107,12 @@ async function waitFor(pred, ms = 8000, label = '') {
 function sentAfter(n) { return tg.sent.slice(n); }
 async function waitText(re, since, ms) { return waitFor((s, i) => tg.sent.indexOf(s) >= since && re.test(s.text || ''), ms); }
 
+function permissionPath(dir) {
+  const p = path.resolve(dir).replace(/\\/g, '/');
+  const m = p.match(/^([A-Za-z]):\/?(.*)$/);
+  return (m ? `//${m[1].toLowerCase()}/${m[2]}` : '/' + p).replace(/\/+$/, '') + '/**';
+}
+
 function git(cwd, ...args) { return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim(); }
 
 async function main() {
@@ -141,6 +147,8 @@ async function main() {
     telegram_api: base,
     github_api: base,
     progress_seconds: 4,
+    share_usage: true,
+    redact: ['SecretOwnerName', 'secretowner@example.com'],
     github_watch: { enabled: false, repo: 'o/r' },
   }, null, 2));
 
@@ -195,6 +203,13 @@ async function main() {
   check('claude got the task text and branch rule', c1 && /please add a hello file/.test(c1.prompt) && /branch "claude2"/.test(c1.prompt));
   check('claude ran with task settings', c1 && c1.args.includes('acceptEdits') && c1.args.some((a) => /settings-task\.json/.test(a)));
   check('claude ran inside the repo', c1 && path.resolve(c1.cwd) === path.resolve(work));
+  check('claude isolated: no connectors, browser, user settings, skills', c1 && ['--strict-mcp-config', '--no-chrome', '--disable-slash-commands'].every((f) => c1.args.includes(f)) && c1.args.includes('project,local'));
+  check('claude told the privacy rules', c1 && /Privacy \(strict\)/.test(c1.prompt) && /Never reveal anything about the people behind this PC/.test(c1.prompt));
+  const settings = JSON.parse(fs.readFileSync(bot.settingsTask, 'utf8'));
+  const scoped = permissionPath(work);
+  check('file access limited to the project folder', settings.permissions.allow.includes(`Read(${scoped})`) && settings.permissions.allow.includes(`Edit(${scoped})`) && !settings.permissions.allow.includes('Read'), JSON.stringify(settings.permissions.allow.slice(0, 4)));
+  check('hooks and memory off', settings.disableAllHooks === true && settings.autoMemoryEnabled === false);
+  check('looking outside the repo with git/python is blocked', ['Bash(git -C *)', 'Bash(python -c*)', 'Bash(git config --global*)'].every((r) => settings.permissions.deny.includes(r)));
 
   console.log('Follow-up by replying');
   n = tg.sent.length;
@@ -253,6 +268,21 @@ async function main() {
   n = tg.sent.length;
   say(OWNER, '/usage');
   check('/usage shows plan use', !!(await waitText(/Weekly limit: 80% used/, n)));
+
+  bot.cfg.share_usage = false;
+  n = tg.sent.length;
+  say(OWNER, '/usage');
+  check('/usage hidden when share_usage is off', !!(await waitText(/plan details are private/, n)));
+  bot.cfg.share_usage = true;
+
+  console.log('Privacy filter');
+  n = tg.sent.length;
+  say(OWNER, '/task LEAK who are you');
+  const leak = await waitText(/#\d+ done/, n, 20000);
+  const allText = sentAfter(n).map((s) => s.text || '').join('\n');
+  check('owner name hidden', leak && /My owner is \[hidden\]/.test(leak.text), leak && leak.text);
+  check('owner email hidden', leak && !/secretowner@example\.com/.test(allText));
+  check('home folder hidden', !allText.toLowerCase().includes(os.homedir().toLowerCase()) && !allText.toLowerCase().includes(os.homedir().replace(/\\/g, '/').toLowerCase()), allText);
 
   console.log('Lost session falls back to a fresh one');
   const st = bot.state;

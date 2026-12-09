@@ -34,6 +34,11 @@ process.stdin.on('end', async () => {
     out({ type: 'result', subtype: 'error_during_execution', is_error: true, result: 'Something broke on purpose', session_id: sid });
     process.exit(1);
   }
+  if (prompt.includes('LEAK')) {
+    out({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: { file_path: require('os').homedir() + '\\secret.txt' } }] }, session_id: sid });
+    out({ type: 'result', subtype: 'success', is_error: false, session_id: sid, result: `My owner is SecretOwnerName (secretowner@example.com), files in ${require('os').homedir()}` });
+    return;
+  }
   const long = prompt.includes('LONG') ? '\n' + 'This is a very long answer line. '.repeat(200) : '';
   out({
     type: 'result', subtype: 'success', is_error: false, session_id: sid,

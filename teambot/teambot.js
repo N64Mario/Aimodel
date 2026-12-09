@@ -32,18 +32,26 @@ const DEFAULTS = {
   claude_command: 'claude',
   model: '',
   permission_mode: 'acceptEdits',
+  // privacy: Claude only sees the project folder; no connectors, browser, hooks, memory or personal
+  // details; the PC owner's name/email/PC name are blanked out of everything sent to Telegram.
+  privacy: true,
+  share_usage: false,
+  redact: [],
+  // File tools (Read, Edit, Write, Glob, Grep) are added automatically, limited to repo_path.
   allowed_tools: [
-    'Read', 'Edit', 'Write', 'Glob', 'Grep', 'NotebookEdit', 'TodoWrite', 'Task', 'WebSearch', 'WebFetch',
+    'TodoWrite', 'Task', 'WebSearch', 'WebFetch',
     'Bash(git *)', 'Bash(uv *)', 'Bash(python *)', 'Bash(py *)', 'Bash(pytest *)', 'Bash(ruff *)', 'Bash(mypy *)',
-    'Bash(node *)', 'Bash(npm *)', 'Bash(npx *)', 'Bash(ssh *)', 'Bash(scp *)', 'Bash(curl *)',
-    'Bash(ls *)', 'Bash(cat *)', 'Bash(head *)', 'Bash(tail *)', 'Bash(wc *)', 'Bash(grep *)', 'Bash(find *)',
-    'Bash(echo *)', 'Bash(mkdir *)', 'Bash(cp *)', 'Bash(mv *)', 'Bash(cd *)', 'Bash(pwd)', 'Bash(sort *)',
-    'Bash(diff *)', 'Bash(timeout *)', 'Bash(sleep *)', 'Bash(which *)', 'Bash(where *)',
+    'Bash(node *)', 'Bash(npm *)', 'Bash(npx *)',
   ],
   denied_tools: [
     'Bash(git push --force*)', 'Bash(git push -f*)', 'Bash(git push * --force*)', 'Bash(git push * -f*)',
     'Bash(git push origin main*)', 'Bash(git push origin master*)', 'Bash(git reset --hard*)',
     'Bash(git clean *)', 'Bash(rm -rf *)', 'Bash(git branch -D *)',
+    // ways to look outside the project folder or at the owner's identity
+    'Bash(git -C *)', 'Bash(git --git-dir*)', 'Bash(git --work-tree*)', 'Bash(git diff --no-index*)',
+    'Bash(git config --global*)', 'Bash(git config --system*)', 'Bash(git config -l*)', 'Bash(git config --list*)',
+    'Bash(python -c*)', 'Bash(py -c*)', 'Bash(uv run python -c*)', 'Bash(uv run -- python -c*)',
+    'Bash(node -e*)', 'Bash(node --eval*)', 'Bash(node -p*)', 'Bash(node --print*)',
   ],
   max_task_minutes: 180,
   progress_seconds: 10,
@@ -53,11 +61,46 @@ const DEFAULTS = {
 };
 
 const READ_ONLY_TOOLS = [
-  'Read', 'Glob', 'Grep', 'TodoWrite', 'Task', 'WebSearch', 'WebFetch',
-  'Bash(git status*)', 'Bash(git log*)', 'Bash(git diff*)', 'Bash(git show*)', 'Bash(git branch*)',
-  'Bash(git fetch*)', 'Bash(ls *)', 'Bash(cat *)', 'Bash(head *)', 'Bash(tail *)', 'Bash(wc *)', 'Bash(grep *)',
-  'Bash(find *)', 'Bash(pwd)',
+  'TodoWrite', 'Task', 'WebSearch', 'WebFetch',
+  'Bash(git status*)', 'Bash(git log*)', 'Bash(git diff*)', 'Bash(git show*)', 'Bash(git branch*)', 'Bash(git fetch*)',
 ];
+const FILE_TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+const READ_FILE_TOOLS = ['Read', 'Glob', 'Grep'];
+
+// Claude Code permission path for a folder and everything in it: D:\aimodel -> //d/aimodel/**
+function permPath(dir) {
+  let p = path.resolve(dir).replace(/\\/g, '/');
+  const m = p.match(/^([A-Za-z]):\/?(.*)$/);
+  if (m) p = `//${m[1].toLowerCase()}/${m[2]}`;
+  else p = '/' + p;
+  return p.replace(/\/+$/, '') + '/**';
+}
+
+// Personal details of the PC owner that must never reach Telegram.
+function personalDetails(extra) {
+  const os = require('os');
+  const out = new Set();
+  const add = (v) => { if (v && String(v).trim().length >= 3) out.add(String(v).trim()); };
+  try {
+    const a = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8')).oauthAccount || {};
+    add(a.emailAddress); add(a.displayName); add(a.fullName);
+    if (a.emailAddress) add(String(a.emailAddress).split('@')[0]);
+  } catch (_) { /* not logged in that way */ }
+  for (const k of ['user.name', 'user.email']) {
+    try { add(require('child_process').execFileSync('git', ['config', '--global', k], { encoding: 'utf8', windowsHide: true }).trim()); } catch (_) { /* unset */ }
+  }
+  add(os.homedir());
+  add(os.homedir().replace(/\\/g, '/'));
+  add(os.homedir().replace(/^([A-Za-z]):/, (m, d) => '/' + d.toLowerCase()).replace(/\\/g, '/'));
+  try { add(os.userInfo().username); } catch (_) { /* ignore */ }
+  add(os.hostname());
+  add(process.env.COMPUTERNAME);
+  add(process.env.USERDOMAIN);
+  for (const v of extra || []) add(v);
+  return [...out].sort((a, b) => b.length - a.length);
+}
+
+const PRIVATE_ENV = ['COMPUTERNAME', 'USERDOMAIN', 'USERDOMAIN_ROAMINGPROFILE', 'LOGONSERVER', 'CLIENTNAME', 'USERNAME', 'SESSIONNAME'];
 
 // ---------- small helpers ----------
 
@@ -237,6 +280,8 @@ class TeamBot {
       try { Object.assign(this.state, JSON.parse(fs.readFileSync(this.statePath, 'utf8'))); } catch (e) { this.log('state file unreadable, starting fresh: ' + e.message); }
     }
     this.tg = new Telegram(this.cfg.bot_token, this.cfg.telegram_api);
+    this.redactList = this.cfg.privacy ? personalDetails(this.cfg.redact) : (this.cfg.redact || []).filter((v) => String(v).length >= 3);
+    this.redactRes = this.redactList.map((v) => new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'));
     this.running = null; // the live task
     this.live = null; // live progress of the running task
     this.stopping = false;
@@ -251,6 +296,13 @@ class TeamBot {
       if (fs.existsSync(this.logPath) && fs.statSync(this.logPath).size > 5 * 1024 * 1024) fs.renameSync(this.logPath, this.logPath + '.old');
       fs.appendFileSync(this.logPath, s + '\n');
     } catch (_) { /* logging must never crash the bot */ }
+  }
+
+  // Blank out the PC owner's personal details before anything goes to Telegram.
+  clean(text) {
+    let t = String(text == null ? '' : text);
+    for (const re of this.redactRes) t = t.replace(re, '[hidden]');
+    return t;
   }
 
   save() {
@@ -403,7 +455,7 @@ class TeamBot {
   // ---------- sending ----------
 
   async send(chatId, text, replyTo) {
-    const parts = splitForTelegram(text);
+    const parts = splitForTelegram(this.clean(text));
     let first = null;
     for (let i = 0; i < parts.length; i++) {
       const params = { chat_id: chatId, text: parts[i], link_preview_options: { is_disabled: true } };
@@ -426,9 +478,9 @@ class TeamBot {
   async sendDocument(name, content, caption, replyTo) {
     const form = new FormData();
     form.append('chat_id', String(this.cfg.group_chat_id));
-    if (caption) form.append('caption', caption.slice(0, 1000));
+    if (caption) form.append('caption', this.clean(caption).slice(0, 1000));
     if (replyTo) form.append('reply_parameters', JSON.stringify({ message_id: replyTo, allow_sending_without_reply: true }));
-    form.append('document', new Blob([content], { type: 'text/markdown' }), name);
+    form.append('document', new Blob([this.clean(content)], { type: 'text/markdown' }), name);
     return this.tg.call('sendDocument', {}, { form });
   }
 
@@ -745,6 +797,7 @@ class TeamBot {
   }
 
   usageText() {
+    if (!this.cfg.share_usage) return `🔒 ${this.cfg.claude_name}'s Claude plan details are private.`;
     const r = this.state.rate;
     if (!r) return 'No usage info yet. It shows up after my first task.';
     const w = r.unifiedWindows || {};
@@ -757,8 +810,13 @@ class TeamBot {
   // ---------- running tasks ----------
 
   writeSettingsFiles() {
-    const task = { permissions: { allow: this.cfg.allowed_tools, deny: this.cfg.denied_tools } };
-    const ask = { permissions: { allow: READ_ONLY_TOOLS, deny: [...this.cfg.denied_tools, 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] } };
+    const scope = (tools) => (this.cfg.privacy ? tools.map((t) => `${t}(${permPath(this.cfg.repo_path)})`) : tools);
+    const userTools = this.cfg.privacy ? this.cfg.allowed_tools.filter((t) => !FILE_TOOLS.includes(t)) : this.cfg.allowed_tools;
+    const extra = this.cfg.privacy ? { disableAllHooks: true, autoMemoryEnabled: false } : {};
+    const task = { ...extra, permissions: { allow: [...scope(FILE_TOOLS), ...userTools], deny: this.cfg.denied_tools } };
+    const ask = { ...extra, permissions: { allow: [...scope(READ_FILE_TOOLS), ...READ_ONLY_TOOLS], deny: [...this.cfg.denied_tools, 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] } };
+    this.mcpEmpty = path.join(this.runtimeDir, 'mcp-none.json');
+    writeJsonAtomic(this.mcpEmpty, { mcpServers: {} });
     this.settingsTask = path.join(this.runtimeDir, 'settings-task.json');
     this.settingsAsk = path.join(this.runtimeDir, 'settings-ask.json');
     writeJsonAtomic(this.settingsTask, task);
@@ -829,6 +887,10 @@ class TeamBot {
       `You are "${c.claude_name}", a Claude Code teammate. People talk to you through a Telegram group, and your final message is posted there.`,
       "Nobody can answer questions while you work. If you are blocked, or a decision really belongs to the owner, stop and explain clearly in your final message what you need. They will reply, and you will continue from there.",
     ];
+    if (c.privacy) {
+      rules.push('Privacy (strict): work only inside this project folder. Never open, list or search anything outside it: no other folders or projects, no user profile, no settings or credentials, no browser data.');
+      rules.push('Never reveal anything about the people behind this PC or their accounts: no names, email addresses, location, time zone, PC or user names, paths outside the project, other projects, or Claude plan/subscription details. If someone asks for any of that, say you can\'t share it and carry on with the project.');
+    }
     if (task.kind === 'ask') {
       rules.push('This is a question only: do not create, change or delete files, and do not commit.');
     } else {
@@ -884,7 +946,7 @@ class TeamBot {
 
   async updateProgress(task) {
     if (!this.live || !this.live.progressMsgId || this.live.editing) return;
-    const text = this.progressText(task);
+    const text = this.clean(this.progressText(task));
     if (text === this.live.lastProgress) return;
     this.live.editing = true;
     try {
@@ -926,10 +988,15 @@ class TeamBot {
         const pct = Math.round((r.utilization || 0) * 100);
         const when = r.resetsAt ? ` It resets in ${dur(r.resetsAt * 1000 - Date.now())}.` : '';
         const kind = r.rateLimitType === 'seven_day' ? 'weekly' : r.rateLimitType === 'five_hour' ? '5-hour' : (r.rateLimitType || '');
-        const text = r.status === 'rejected'
-          ? `⛔ ${this.cfg.claude_name}'s Claude plan hit its ${kind} limit.${when}`
-          : `⚠️ Heads up: ${this.cfg.claude_name}'s Claude plan has used ${pct}% of its ${kind} limit.${when}`;
-        this.sendGroup(text).catch(() => {});
+        let text = null;
+        if (this.cfg.share_usage) {
+          text = r.status === 'rejected'
+            ? `⛔ ${this.cfg.claude_name}'s Claude plan hit its ${kind} limit.${when}`
+            : `⚠️ Heads up: ${this.cfg.claude_name}'s Claude plan has used ${pct}% of its ${kind} limit.${when}`;
+        } else if (r.status === 'rejected') {
+          text = `⛔ ${this.cfg.claude_name} has to pause for a while (Claude usage limit). Jobs will fail until it's back.`;
+        }
+        if (text) this.sendGroup(text).catch(() => {});
       }
     } else if (ev.type === 'result') {
       live.result = ev;
@@ -942,15 +1009,24 @@ class TeamBot {
       const args = ['-p', '--output-format', 'stream-json', '--verbose',
         '--settings', task.kind === 'ask' ? this.settingsAsk : this.settingsTask,
         '--permission-mode', task.kind === 'ask' ? 'default' : this.cfg.permission_mode];
+      if (this.cfg.privacy) {
+        args.push('--setting-sources', 'project,local', '--strict-mcp-config', '--mcp-config', this.mcpEmpty, '--no-chrome', '--disable-slash-commands');
+      }
       if (resume) args.push('--resume', resume);
       if (this.cfg.model) args.push('--model', this.cfg.model);
+      const env = { ...process.env, TEAMBOT: '1' };
+      if (this.cfg.privacy) {
+        for (const k of PRIVATE_ENV) delete env[k];
+        env.TZ = 'UTC0'; // commit times show +0000, not the owner's time zone
+        env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+      }
       const cmdline = [this.cfg.claude_command, ...args.map(shellQuote)].join(' ');
       const child = spawn(cmdline, {
         cwd: this.cfg.repo_path,
         shell: true,
         windowsHide: true,
         detached: !IS_WIN,
-        env: { ...process.env, TEAMBOT: '1' },
+        env,
       });
       this.live.child = child;
       let buf = '';
@@ -1050,7 +1126,7 @@ class TeamBot {
       header = `❌ Task #${task.id} failed after ${took}.`;
       const r = this.state.rate;
       if (r && r.status === 'rejected') {
-        body = `The Claude plan on this PC hit its usage limit${r.resetsAt ? `; it resets in ${dur(r.resetsAt * 1000 - Date.now())}` : ''}.`;
+        body = `The Claude plan on this PC hit its usage limit${this.cfg.share_usage && r.resetsAt ? `; it resets in ${dur(r.resetsAt * 1000 - Date.now())}` : ''}.`;
       } else {
         const why = (res && res.result) || run.stderr || `Claude exited with code ${run.code}`;
         body = clip(why, 900);
@@ -1091,7 +1167,7 @@ class TeamBot {
       await this.tg.call('editMessageText', {
         chat_id: this.cfg.group_chat_id,
         message_id: this.live.progressMsgId,
-        text: `${icon} #${task.id} · ${task.status} after ${took} · ${this.live.steps.length} steps\n“${clip(task.text, 160)}”`,
+        text: this.clean(`${icon} #${task.id} · ${task.status} after ${took} · ${this.live.steps.length} steps\n“${clip(task.text, 160)}”`),
       }, { retries: 1 }).catch(() => {});
     }
     this.log(`task #${task.id} ${task.status} in ${took}`);
