@@ -176,6 +176,10 @@ Last updated: 2026-10-22
   character, waist-up, face sharp, but hands clasped (fingers overlap). Counts as an extra
   picture. Still need: main front waist-up with open hands at chest height, hands close-up,
   right-side match, rights confirmation.
+- 2026-12-09 (Claude 2, task #8): got the right-side (near-profile) reference photo, 1056x938.
+  Same character, waist-up, face sharp, one open hand at the ear. Counts as an extra picture;
+  left + right side pair is now done. Still need: main front waist-up with both hands open at
+  chest height, hands close-up, rights confirmation.
 
 ## Waiting on the owner before Phase 2
 

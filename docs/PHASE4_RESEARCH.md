@@ -99,6 +99,20 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   matching right-side picture, and rights confirmation.
 - Caption note for this view: "three-quarter view facing left, hands loosely clasped at the
   waist, looking off to the side".
+- 2026-12-09, task #8: right-side photo, 1056x938 (measured), saved at
+  `teambot/runtime/default/files/task-8/photo-63.jpg` (git-ignored; copy it to
+  `samples/phase4/extra_right.jpg`). Same character, sweater, jeans and room. Head turned about
+  60-70 degrees to picture-right (near profile, the far eye barely shows), body about 30-40
+  degrees. Good: **waist-up framing, matching the left-side picture**, face sharp (~180 px),
+  soft even light, mouth closed, the right hand is open with fingers apart (tucking hair behind
+  the ear), so it shows hand shape better than the left-side picture. Limits: only one hand is
+  in the picture (the other arm hangs out of view); the raised hand covers part of the hair and
+  ear; eyes look away from the camera; background still busy; a little under 1280 px wide.
+  Use it as one of the 3-5 extras together with the left-side picture (the pair covers both
+  sides of the face and hair). Still need: the main waist-up front picture with both hands
+  open at chest height, a hands close-up, and rights confirmation.
+- Caption note for this view: "near-profile view facing right, right hand tucking hair behind
+  the ear, looking off to the side".
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
