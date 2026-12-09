@@ -42,3 +42,8 @@ Thumbs.db
 # Benchmark output (videos, reports): kept locally, summarized in docs/PROGRESS.md
 results/
 results.tgz
+
+# TeamBot: private settings, token and runtime files never go into git
+teambot/config.json
+teambot/*.config.json
+teambot/runtime/

@@ -28,3 +28,7 @@ Commercial desktop app "AI Presenter": webcam + mic → live AI character video 
 - Work on a branch per task (`phase1-tracking`, `phase2-voice`, …), open a PR, and don't push
   to `main` directly.
 - Typed code, docstrings on public functions, comments only where the *why* isn't obvious.
+
+## Team chat
+The team gives jobs to Claude through a Telegram group: see `teambot/README.md`. When a job comes
+from Telegram, your final message is posted there, so keep it short and simple.

@@ -1,0 +1,28 @@
+{
+  "_help": "Copy this file to config.json and fill in the first lines. See README.md. Never share config.json: it holds your bot token.",
+
+  "bot_token": "PASTE_THE_TOKEN_FROM_BOTFATHER_HERE",
+  "claude_name": "Claude 2",
+  "repo_path": "..",
+  "work_branch": "claude2",
+
+  "answer_plain_commands": true,
+  "auto_push": true,
+
+  "group_chat_id": null,
+  "owner_user_id": null,
+  "allowed_user_ids": [],
+
+  "claude_command": "claude",
+  "model": "",
+  "permission_mode": "acceptEdits",
+  "max_task_minutes": 180,
+  "progress_seconds": 10,
+
+  "github_watch": {
+    "enabled": true,
+    "repo": "N64Mario/Aimodel",
+    "every_minutes": 3,
+    "token": ""
+  }
+}
