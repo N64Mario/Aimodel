@@ -24,7 +24,7 @@ GitHub watcher:             📦 3 new commits on main …
 | `/ask <question>` | A question only. Claude reads the project but changes nothing. |
 | `@BotName <what to do>` | Same as `/task`. |
 | Reply to any bot message | Continue that same job. Claude remembers it. |
-| Photo/file with `/task` caption | Claude gets the file too (screenshots, logs…). |
+| Photo/file/video/voice with `/task` caption | Claude gets the file too (screenshots, logs, reference photos, clips, voice samples). One file per message, 20 MB max (Telegram bot limit). Saved only in `teambot/runtime/` (not in git). |
 | `/task` as a reply to someone's message | That message becomes the job. |
 | `/status` `/queue` `/stop` `/cancel 7` | See / control the work. One job at a time, the rest wait in line. |
 | `/github` | Latest pushes on every branch. |

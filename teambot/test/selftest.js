@@ -306,6 +306,18 @@ async function main() {
   const photoPath = pc && pc.prompt.match(/- (.*photo-\d+\.jpg)/);
   check('photo file exists', photoPath && fs.readFileSync(photoPath[1], 'utf8') === 'FAKEJPEG');
 
+  console.log('Video attachment');
+  n = tg.sent.length;
+  push({ from: OWNER, caption: '/task use this clip', video: { file_id: 'vid', file_size: 1000 } });
+  await waitText(/#\d+ done/, n, 20000);
+  const vc = calls()[calls().length - 1];
+  check('video saved and given to Claude', vc && /Attached files/.test(vc.prompt) && /video-\d+\.mp4/.test(vc.prompt));
+  n = tg.sent.length;
+  push({ from: OWNER, caption: '/task big clip', video: { file_id: 'big', file_size: 50 * 1024 * 1024 } });
+  await waitText(/#\d+ done/, n, 20000);
+  const bc = calls()[calls().length - 1];
+  check('too-big video reported to Claude', bc && /bigger than 20 MB/.test(bc.prompt));
+
   console.log('GitHub watch');
   bot.cfg.github_watch = { enabled: true, repo: 'o/r', token: '' };
   await bot.githubTick();
