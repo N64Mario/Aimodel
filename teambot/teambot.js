@@ -242,6 +242,7 @@ class Telegram {
       const err = new Error(`${method}: ${data.description}`);
       err.code = data.error_code;
       err.description = data.description || '';
+      err.migrateTo = data.parameters && data.parameters.migrate_to_chat_id;
       throw err;
     }
   }
@@ -460,7 +461,22 @@ class TeamBot {
     for (let i = 0; i < parts.length; i++) {
       const params = { chat_id: chatId, text: parts[i], link_preview_options: { is_disabled: true } };
       if (replyTo && i === 0) params.reply_parameters = { message_id: replyTo, allow_sending_without_reply: true };
-      const m = await this.tg.call('sendMessage', params);
+      let m;
+      try {
+        m = await this.tg.call('sendMessage', params);
+      } catch (e) {
+        // The group became a "supergroup" (happens when a bot is made admin): its ID changed.
+        if (!e.migrateTo) throw e;
+        if (chatId === this.cfg.group_chat_id) {
+          this.cfg.group_chat_id = e.migrateTo;
+          this.saveConfig();
+          this.log('group upgraded to supergroup, new id ' + e.migrateTo);
+        }
+        chatId = e.migrateTo;
+        params.chat_id = chatId;
+        delete params.reply_parameters; // old message IDs don't exist in the new group
+        m = await this.tg.call('sendMessage', params);
+      }
       if (!first) first = m;
     }
     return first;

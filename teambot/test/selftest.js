@@ -54,6 +54,9 @@ const server = http.createServer((req, res) => {
         return json(res, { ok: true, result: [] });
       }
       case 'sendMessage': {
+        if (tg.migrated && tg.migrated[p.chat_id]) {
+          return json(res, { ok: false, error_code: 400, description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: tg.migrated[p.chat_id] } });
+        }
         const msg = { message_id: tg.nextMsg++, chat: { id: p.chat_id }, from: BOT, text: p.text, reply_to: p.reply_parameters && p.reply_parameters.message_id };
         tg.sent.push({ method, ...msg });
         return json(res, { ok: true, result: msg });
@@ -319,6 +322,11 @@ async function main() {
   push({ from: OWNER, migrate_to_chat_id: -100777 });
   await sleep(800);
   check('group id follows supergroup upgrade', JSON.parse(fs.readFileSync(cfgPath, 'utf8')).group_chat_id === -100777);
+  tg.migrated = { [-100777]: -100888 };
+  n = tg.sent.length;
+  await bot.sendGroup('after upgrade', 5).catch((e) => console.log('       ' + e.message));
+  check('message still delivered when Telegram reports an upgrade on send', !!(await waitFor((s, i) => i >= n && s.chat.id === -100888 && s.text === 'after upgrade', 2000)));
+  check('new group id saved after send-time upgrade', JSON.parse(fs.readFileSync(cfgPath, 'utf8')).group_chat_id === -100888);
 
   bot.stopping = true;
   await sleep(1200);
