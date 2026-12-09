@@ -172,6 +172,10 @@ Last updated: 2026-10-22
 - 2026-12-09 (Claude 2, task #6): got the full-body reference photo (864x1152). Same character,
   hands visible but down at the hips, face small. Counts as an extra picture; main waist-up
   picture with hands at chest height, a hands close-up and rights confirmation still needed.
+- 2026-12-09 (Claude 2, task #7): got the left-side (three-quarter) reference photo. Same
+  character, waist-up, face sharp, but hands clasped (fingers overlap). Counts as an extra
+  picture. Still need: main front waist-up with open hands at chest height, hands close-up,
+  right-side match, rights confirmation.
 
 ## Waiting on the owner before Phase 2
 
