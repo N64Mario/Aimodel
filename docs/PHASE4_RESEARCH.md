@@ -74,6 +74,18 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   hazel-green eyes, light skin with a few freckles and natural makeup, wearing a navy-blue
   ribbed knit crew-neck sweater. Bright, cosy room with white walls, a framed mountain-lake
   painting, a green potted plant and a white bookshelf. Soft, even daylight."
+- 2026-12-09, task #6: full-body photo, 864x1152 (portrait), saved at
+  `teambot/runtime/default/files/task-6/photo-55.jpg` (git-ignored; copy it to
+  `samples/phase4/main_fullbody.jpg`). Same character, sweater and room as task #5, so it fits
+  as one of the 3-5 extras. Good: front-facing, standing straight, both hands visible with the
+  fingers apart, wrists not hidden, even light, sharp. Limits: 864 px wide is below the 1024 px
+  we asked for; the face is only ~110 px tall, too small for face/lip detail; hands hang at the
+  hips (we need them open at chest height); background still busy. Framing mismatch: our
+  driving video is waist-up, so a full-body reference makes the model invent or crop legs. Use
+  it for outfit/body-shape consistency, not as the main picture. Still need the waist-up main
+  picture (hands open at chest height, >= 1024 px), a hands close-up, and rights confirmation.
+- Caption update: add "dark-blue slim jeans and white sneakers, standing on a beige rug, light
+  wooden floor, grey sofa" when the full-body picture is used.
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
