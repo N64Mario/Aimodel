@@ -193,6 +193,10 @@ Last updated: 2026-10-22
   and room; right palm and back of left hand, all ten fingers sharp and apart, no face. This is
   the hands close-up we were missing: picture set is now main + 4 extras (left, right, down,
   hands). Still need: rights confirmation. Optional: a real looking-up picture.
+- 2026-12-09 (Claude 2, task #13): Leo says the pictures are AI-made. Logged in
+  `docs/PHASE4_RESEARCH.md`. To close the rights item still need: which AI tool + plan (its
+  terms must allow commercial use), and confirmation it was not based on a real person.
+  OK for internal tests now.
 
 ## Waiting on the owner before Phase 2
 

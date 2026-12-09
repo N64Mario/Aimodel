@@ -160,6 +160,13 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   confirmation. Optional: a real looking-up picture.
 - Caption note for this view: "close-up of both hands in front of the hips, right palm facing
   the camera, back of the left hand facing the camera, fingers relaxed and apart".
+- 2026-12-09, task #13 (Leo): rights answer, "This photo is built With AI" (no file attached;
+  read as covering the whole picture set from tasks #5-#11, since it is the same character).
+  Good: a made-up AI character, not a photo of a real person, fits our rule. Still open before
+  commercial use (one short reply is enough): (a) **which AI tool/site** made the pictures and
+  on which plan (free plans of some tools forbid commercial use or keep rights), and (b)
+  confirm the character was **not made to look like a real person** (no celebrity or
+  real-person photo used as the input/reference). Fine for internal tests meanwhile.
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
