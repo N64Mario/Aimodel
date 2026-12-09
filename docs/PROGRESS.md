@@ -204,6 +204,12 @@ Last updated: 2026-10-22
 - 2026-12-09 (Claude 2, task #17): Leo asked to save files in a PC folder instead of Telegram.
   Yes: big files (driving video) go by hand into `samples/phase4/` (git-ignored, no size
   limit), e.g. `driving.mp4`, then tell Claude the name. Copied the 7 received pictures there.
+- 2026-12-09 (Claude 2, task #18): got a driving video candidate, saved as
+  `samples/phase4/driving.mp4` (5 MB). From the file header: 84 s, 1080x1920 portrait (9:16,
+  not the 16:9 we asked for), H.265/HEVC, with audio. Could not look at the frames: no ffmpeg
+  on the PC and running Python needs a permission OK on the PC that the bot can't get.
+  Open: do hands stay in frame; file name looks like someone's social-media post, so for
+  tests only, and confirm it is OK to use. Portrait is workable (crop/pad), 84 s can be trimmed.
 
 ## Waiting on the owner before Phase 2
 
