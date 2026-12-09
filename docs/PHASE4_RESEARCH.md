@@ -144,6 +144,22 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   15-20 degrees, eyes up).
 - Caption note for this view: "front view, eyes to camera, slight smile, both hands open with
   palms up at chest height in a talking gesture".
+- 2026-12-09, task #11: hands close-up (palm and back), roughly 1152x864 (size read from the
+  preview, not measured), saved at `teambot/runtime/default/files/task-11/photo-73.jpg`
+  (git-ignored; copy it to `samples/phase4/extra_hands.jpg`). Same navy ribbed sweater, dark
+  jeans and room (plant, white bookshelf), light skin tone matches. Framed from the sweater
+  chest down to the thighs, no face. The character's right hand (picture-left) shows the
+  **palm**, the left hand (picture-right) shows the **back** of the hand, both hanging in
+  front of the hips with fingers pointing down. Good: this is the **hands close-up we were
+  missing**: hands large (~430x600 px each), sharp, all ten fingers apart and countable, thumbs
+  on the anatomically right side, palm lines, knuckles, nails and wrists all visible, sleeves
+  do not hide the wrists, soft even light, no props. Limits: no face, so the model can't tie it
+  to the face by itself (use it only together with the main picture); fingers point down, not
+  the raised "talking" pose; background still busy. Use it as an extra. We now have the main
+  picture + 4 extras (left, right, down, hands), which covers item 1. Still need: rights
+  confirmation. Optional: a real looking-up picture.
+- Caption note for this view: "close-up of both hands in front of the hips, right palm facing
+  the camera, back of the left hand facing the camera, fingers relaxed and apart".
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours

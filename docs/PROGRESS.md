@@ -189,6 +189,10 @@ Last updated: 2026-10-22
   Head is only slightly raised, so it is not a real looking-up view, but it is the main front
   picture we were missing. Still need: hands close-up, rights confirmation. Optional: a real
   looking-up picture.
+- 2026-12-09 (Claude 2, task #11): got the hands close-up, about 1152x864. Same sweater, jeans
+  and room; right palm and back of left hand, all ten fingers sharp and apart, no face. This is
+  the hands close-up we were missing: picture set is now main + 4 extras (left, right, down,
+  hands). Still need: rights confirmation. Optional: a real looking-up picture.
 
 ## Waiting on the owner before Phase 2
 
