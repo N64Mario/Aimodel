@@ -160,6 +160,9 @@ Last updated: 2026-10-22
 - Owner moved the 8 GB check to later. Model + licence research is in `docs/PHASE4_RESEARCH.md`.
   No real-time + commercial-OK upper-body/hands model exists today. Next: RunPod test of
   Wan-Animate-2 distilled (Apache 2.0), watch for Wan-Animate-2-Lite weights.
+- 2026-12-09 (Claude 2, Telegram task #3): Lite weights still not released. Wrote the list of
+  what the team must send (pictures, new waist-up video with hands in frame, RunPod OK, GUAVA
+  yes/no) in `docs/PHASE4_RESEARCH.md` -> "What the team must provide". Waiting on it.
 
 ## Waiting on the owner before Phase 2
 
