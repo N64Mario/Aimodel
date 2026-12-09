@@ -197,6 +197,10 @@ Last updated: 2026-10-22
   `docs/PHASE4_RESEARCH.md`. To close the rights item still need: which AI tool + plan (its
   terms must allow commercial use), and confirmation it was not based on a real person.
   OK for internal tests now.
+- 2026-12-09 (Claude 2, task #14): Leo says the pictures are for testing only, not for the
+  product. Rights item closed for tests (shipped character must be re-made with a
+  commercial-OK tool later). Picture set is enough; no more pictures needed. Next blocker: the
+  driving video (30-60 s, waist-up, 16:9, hands in frame) + RunPod OK + GUAVA yes/no.
 
 ## Waiting on the owner before Phase 2
 

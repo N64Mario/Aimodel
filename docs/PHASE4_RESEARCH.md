@@ -167,6 +167,13 @@ Put files in `samples/phase4/` (git-ignored, never committed).
   on which plan (free plans of some tools forbid commercial use or keep rights), and (b)
   confirm the character was **not made to look like a real person** (no celebrity or
   real-person photo used as the input/reference). Fine for internal tests meanwhile.
+- 2026-12-09, task #14 (Leo): the pictures are **for testing only, not for the commercial
+  product**. So the rights item is closed for tests. Before launch the shipped character must be
+  made again (or re-checked) with a tool/plan whose terms allow commercial use.
+  Verdict on the set: **enough pictures for Phase 4 tests** (main + 4 extras covers item 1).
+  No more pictures needed now. Nice-to-have only: a real looking-up picture, and a plainer
+  background. The real blocker is now **item 2, the driving video** (hands in frame), plus the
+  owner decisions in item 4.
 
 4. **Owner decisions:**
    - OK to rent RunPod for the offline quality test: 1x H100 80 GB, about 1-2 hours
