@@ -163,6 +163,9 @@ Last updated: 2026-10-22
 - 2026-12-09 (Claude 2, Telegram task #3): Lite weights still not released. Wrote the list of
   what the team must send (pictures, new waist-up video with hands in frame, RunPod OK, GUAVA
   yes/no) in `docs/PHASE4_RESEARCH.md` -> "What the team must provide". Waiting on it.
+- 2026-12-09 (Claude 2, task #4): TeamBot now also accepts videos, GIFs, video notes, audio and
+  voice clips (before: only photos/files). Limit: one file per message, 20 MB. Files stay in
+  `teambot/runtime/` (gitignored); bigger material needs a link. Bot must be restarted to pick it up.
 
 ## Waiting on the owner before Phase 2
 

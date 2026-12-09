@@ -18,6 +18,8 @@ const { spawn, execFile } = require('child_process');
 const VERSION = '1.0.0';
 const IS_WIN = process.platform === 'win32';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Telegram message fields that carry a downloadable file.
+const MEDIA_KEYS = ['photo', 'document', 'video', 'animation', 'video_note', 'audio', 'voice'];
 
 const DEFAULTS = {
   bot_token: '',
@@ -710,12 +712,26 @@ class TeamBot {
         const p = m.photo[m.photo.length - 1];
         fileId = p.file_id;
         name = `photo-${m.message_id}.jpg`;
-      } else if (m.document) {
-        fileId = m.document.file_id;
-        name = m.document.file_name || `file-${m.message_id}`;
-        if (m.document.file_size > 20 * 1024 * 1024) {
-          out.push({ error: `${name} is bigger than 20 MB (Telegram's limit for bots), so I couldn't download it.` });
-          continue;
+      } else {
+        // Videos and voice/audio clips are reference material for the avatar and voice work.
+        const kinds = [
+          ['document', 'file', ''],
+          ['video', 'video', '.mp4'],
+          ['animation', 'animation', '.mp4'],
+          ['video_note', 'videonote', '.mp4'],
+          ['audio', 'audio', '.mp3'],
+          ['voice', 'voice', '.ogg'],
+        ];
+        const hit = kinds.find(([k]) => m[k]);
+        if (hit) {
+          const [k, prefix, ext] = hit;
+          const media = m[k];
+          fileId = media.file_id;
+          name = media.file_name || `${prefix}-${m.message_id}${ext}`;
+          if (media.file_size > 20 * 1024 * 1024) {
+            out.push({ error: `${name} is bigger than 20 MB (Telegram's limit for bots), so I couldn't download it. Send a shorter clip, or put it in the shared drive and send the link.` });
+            continue;
+          }
         }
       }
       if (!fileId) continue;
@@ -739,7 +755,7 @@ class TeamBot {
       const quoted = r.text || r.caption || '';
       if (quoted) text = text ? `${text}\n\n(Message I'm replying to, from ${personName(r.from)}:)\n${quoted}` : quoted;
     }
-    const hasMedia = !!(msg.photo || msg.document || (r && (r.photo || r.document)));
+    const hasMedia = [msg, r].some((m) => m && MEDIA_KEYS.some((k) => m[k]));
     if (!text && !hasMedia) {
       return this.reply(msg, kind === 'ask' ? 'What do you want to ask? Example: /ask how does the avatar engine work?' : 'What should I do? Example: /task fix the failing tests');
     }
