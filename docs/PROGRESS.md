@@ -316,6 +316,8 @@ Last updated: 2026-10-22
   `tools/` holds only the 4 tracked scripts, and no new audio/video file or file over 5 MB
   is anywhere in the project (besides old task files). Maybe copied into another copy of the
   repo or not finished. Asked to check and copy again.
+- 2026-12-10 (Claude 2, task #37): Asked which folder was checked: `H:\Projects\Aimodel\tools`.
+  Re-checked: still only the 4 scripts, no `samples/voice/` yet.
 
 ## Waiting on the owner before Phase 2
 
