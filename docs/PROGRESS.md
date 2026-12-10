@@ -305,6 +305,10 @@ Last updated: 2026-10-22
   10-30 min needed, MP3 128k re-encoded by TikTok, very quiet (-35 dB mean). Training also can't
   start yet: RVC (step 3) isn't built and training needs a RunPod GPU. Asked for a fresh 10-30
   min recording (task #31 list) + written consent. Clip still not copied or used.
+- 2026-12-10 (Claude 2, task #34): Leo sent `me_teaching.mp3`, but it was over the bot's 20 MB
+  limit, so it never arrived (not in `samples/voice/` either). Nothing checked. Asked him to copy
+  it by hand into `samples/voice/` or split it into parts under 20 MB (MP3 320k ~8 min each),
+  plus the written consent from task #33.
 
 ## Waiting on the owner before Phase 2
 
