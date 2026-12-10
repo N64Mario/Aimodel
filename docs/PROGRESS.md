@@ -344,6 +344,12 @@ Last updated: 2026-10-22
   consent from the speaker. Next: RVC step 3 + RunPod training job.
 - 2026-12-10 (Claude 2, task #43): Ch Truth: "OK". Acknowledgement only; not taken as the
   speaker's written consent. Nothing changed. Asked whether to start building RVC step 3.
+- 2026-12-10 (Claude 2, task #44): Ch Truth: "this is just testing". Decision: for internal
+  tests with the team's own recording, no extra paperwork is asked for; written consent is only
+  needed before any voice model ships in the product. Made the training file
+  `samples/voice/me_teaching_train.wav` (git-ignored): mono 48 kHz 16-bit, 60 Hz high-pass,
+  loudnorm to -20 LUFS (mean -23.4 dB, peak -2.0 dB), 35.8 min, 206 MB. Next: RVC step 3
+  (inference in `engine/voice/`) + a RunPod training script (pod must stop on every exit path).
 
 ## Waiting on the owner before Phase 2
 
