@@ -252,6 +252,16 @@ Last updated: 2026-10-22
   H100 (~2-3 USD/h, 1-2 h), spending limit, SSH public key in RunPod, and a way to get files to
   the pod (`ssh`/`scp` from the bot still needs a permission OK, also checked now), plus
   terminating the pod by hand afterwards.
+- 2026-12-10 (Claude 2, task #28): Leo: "focus on the voice first". This changes the earlier
+  order (voice last); Phase 2 now comes before the Phase 4 RunPod test. Voice code status:
+  `engine/voice/` is still empty. Phase 2 plan, in order: (1) mic/file -> output audio loop
+  with `sounddevice` + latency timing, (2) noise gate + pitch shift, (3) RVC v2 inference
+  (ContentVec + RMVPE, ONNX) incl. `.pth` -> ONNX import, (4) VB-Cable output + presets,
+  (5) feed `MouthMailbox` for lip-sync. Blocked on: VB-Cable installed? (check by hand), one
+  RVC v2 `.pth` (+ `.index`) with rights, or 10-30 min of clean solo speech of a consenting
+  voice to train one; `uv` on the bot's PATH + allow rules so Claude can run tests. This PC's
+  GTX 750 Ti (2 GB) can run RVC only slowly (CPU/DirectML); real speed check on the RTX 5050
+  or a RunPod GPU.
 
 ## Waiting on the owner before Phase 2
 
@@ -265,7 +275,8 @@ Last updated: 2026-10-22
 
 ## Decisions already made (don't re-ask)
 
-- **Voice (Phase 2) is done LAST** (owner, 2026-10-22). Order: finish Phase 3, then 4, 5, 6, 7, 8, 9, then 2.
+- ~~Voice (Phase 2) is done LAST~~ (owner, 2026-10-22). **Changed 2026-12-10 (Leo, task #28):
+  voice first**, then the Phase 4 RunPod test.
 
 - The owner wants the **complete product at the best quality**, all phases through the .exe
   installer. Priorities: avatar quality (hands, expressions, stable identity), then low delay.
