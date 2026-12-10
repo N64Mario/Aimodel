@@ -309,6 +309,9 @@ Last updated: 2026-10-22
   limit, so it never arrived (not in `samples/voice/` either). Nothing checked. Asked him to copy
   it by hand into `samples/voice/` or split it into parts under 20 MB (MP3 320k ~8 min each),
   plus the written consent from task #33.
+- 2026-12-10 (Claude 2, task #35): Ch Truth put the audio in a "Team work" folder on the
+  desktop. Not opened: Claude may only work inside the project folder. Asked for the file to be
+  copied into `samples/voice/` in the project (folder doesn't exist yet; create it).
 
 ## Waiting on the owner before Phase 2
 
