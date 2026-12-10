@@ -299,6 +299,12 @@ Last updated: 2026-10-22
   `samples/voice/`**: training a commercial voice on a stranger's voice breaks the "no
   real-person voice clones" / consent rule, and 84 s is far below the 10-30 min needed anyway.
   Still waiting for the real recording (own speaker + written consent, see task #31 list).
+- 2026-12-10 (Claude 2, task #33): Leo says the TikTok clip is his own. Consent can be fixed
+  with a short written OK from the speaker (the file's account tag doesn't match, so we need it
+  in writing, kept with the owner). Even then the clip can't train a usable RVC model: 84 s vs
+  10-30 min needed, MP3 128k re-encoded by TikTok, very quiet (-35 dB mean). Training also can't
+  start yet: RVC (step 3) isn't built and training needs a RunPod GPU. Asked for a fresh 10-30
+  min recording (task #31 list) + written consent. Clip still not copied or used.
 
 ## Waiting on the owner before Phase 2
 
