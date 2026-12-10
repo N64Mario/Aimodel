@@ -318,6 +318,17 @@ Last updated: 2026-10-22
   repo or not finished. Asked to check and copy again.
 - 2026-12-10 (Claude 2, task #37): Asked which folder was checked: `H:\Projects\Aimodel\tools`.
   Re-checked: still only the 4 scripts, no `samples/voice/` yet.
+- 2026-12-10 (Claude 2, task #38): `tools/me_teaching.mp3` arrived (86 MB, copied 16:29).
+  Checked with ffprobe/ffmpeg: 35.8 min, MP3 320k, 48 kHz, stereo but L/R identical (side
+  -81 dB, so really mono). Loudness -28 LUFS / mean -31 dB, peak -5.6 dB (quiet, normalize
+  before training), LRA 2.8 LU (steady). Pauses drop below -55 dB (clean, maybe noise-
+  suppressed); spectrogram shows clear speech harmonics, no music or second voice seen; only
+  a very faint low tone near ~240 Hz in pauses (~-90 dB, harmless). Verdict: **good enough
+  for RVC training** (above the 10-30 min target). Not listened to by ear, so one-speaker is
+  assumed. Still needed: written consent from the speaker (task #33). The file sits untracked
+  in `tools/` (moving it was not approved in this run); it must go to `samples/voice/`
+  (git-ignored) and never be committed. Spectrogram PNGs in `samples/voice/_check/`.
+  Next: RVC step 3 + RunPod training job.
 
 ## Waiting on the owner before Phase 2
 
