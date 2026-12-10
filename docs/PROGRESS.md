@@ -237,6 +237,12 @@ Last updated: 2026-10-22
   permission OK; no project `.claude/settings.json` allow rules yet. Next: restart the bot,
   add allow rules (owner's call, not added by the bot itself), then Claude runs `uv sync` +
   tests, checks the GPU, and looks at `driving.mp4` frames with ffmpeg.
+- 2026-12-10 (Claude 2, task #26): Re-checked. `nvidia-smi` now runs: GPU is a GeForce GTX
+  750 Ti, 2 GB VRAM (1.3 GB already in use), driver 560.94, CUDA 12.6. That card is far too
+  weak for the local AI video/voice models, so heavy inference must run on the cloud worker
+  (Phase 4 path); this PC is fine for app/UI dev and tests only. `uv` and `ffmpeg` still not
+  found (also not as `python -m uv`); no project `.claude/settings.json`; Python code still
+  needs a permission OK, so VB-Cable still can't be checked from the bot.
 
 ## Waiting on the owner before Phase 2
 
