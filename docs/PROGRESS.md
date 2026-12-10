@@ -216,6 +216,10 @@ Last updated: 2026-10-22
   inputs are complete. Next: RunPod test of Wan-Animate-2 distilled (plan step 1 in
   `docs/PHASE4_RESEARCH.md`), using driving.mp4 instead of talk.mp4. Needs the owner to rent
   the pod (it costs money) and terminate it after.
+- 2026-12-10 (Claude 2, task #21): Leo asked what exactly the voice changer needs. Answered
+  from the list below: VB-Cable installed, one RVC v2 `.pth` (+ `.index` if any) with rights,
+  or instead 10-30 min of clean solo speech of a consenting voice to train one. Reminded that
+  voice is scheduled last (owner decision); the items can still be gathered early.
 
 ## Waiting on the owner before Phase 2
 
