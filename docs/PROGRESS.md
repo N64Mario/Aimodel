@@ -390,6 +390,18 @@ Last updated: 2026-12-10
   then our engine on the GPU: real-time factor for 160 and 100 ms blocks + demo WAVs.
 - Results in `results/voice-NAME/` (not in git; `.pth` never in git). Expected ~1.5-2 h on a 4090.
 
+### First training run (2026-12-10, RunPod RTX 4090, ~1 h 05 min incl. setup)
+- 35.8 min of the owner's speech -> 555 clips; 200 epochs at ~12.6 s each (~42 min).
+- Parity: our RMVPE vs RVC's: voicing agreement 100%, median 0.8 cents; our HuBERT vs fairseq:
+  min cosine 0.99998.
+- Index: 98,631 vectors, IVF2529 (311 MB). Model `owner.pth` 57.6 MB. Both in
+  `results/voice-owner/` on the owner's PC (not in git).
+- Live speed on the 4090 (our engine, fp16): **160 ms block: p50 53 ms, p95 83 ms -> RTF 0.52, OK.**
+  100 ms block: p95 84 ms -> RTF 0.84, too slow (per-block overhead dominates). Default stays 160.
+- Pod stopped by `runpodctl stop pod` after copying results (checksums matched).
+- Next: owner listens to the demos; then speed on an 8 GB card, ONNX/TensorRT to cut block
+  overhead (target 100 ms), live mic test into VB-Cable.
+
 ## Waiting on the owner
 
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).
