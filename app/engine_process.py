@@ -7,6 +7,7 @@ once (``error`` + state "error") and the next ``start`` spawns a fresh one.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import multiprocessing as mp
 import os
@@ -98,18 +99,22 @@ class EngineProcess(QObject):
         if self.alive and self.state == "running":
             self._send(p.cmd(p.RECALIBRATE))
 
-    def shutdown(self, timeout_s: float = 6.0) -> None:
-        """Stop the engine and end the process (forcefully if it doesn't end in time)."""
+    def request_shutdown(self) -> None:
+        """Ask the engine to stop and exit (returns at once; see ``shutdown``)."""
         self._closing = True
         self._timer.stop()
         proc = self._proc
+        if proc is not None and proc.is_alive():
+            with contextlib.suppress(OSError, BrokenPipeError):
+                self._conn.send(p.cmd(p.SHUTDOWN))
+
+    def shutdown(self, timeout_s: float = 6.0) -> None:
+        """Stop the engine and end the process (forcefully if it doesn't end in time)."""
+        if not self._closing:
+            self.request_shutdown()
+        proc = self._proc
         if proc is None:
             return
-        try:
-            if proc.is_alive():
-                self._conn.send(p.cmd(p.SHUTDOWN))
-        except (OSError, BrokenPipeError):
-            pass
         proc.join(timeout_s)
         if proc.is_alive():
             log.warning("%s process did not exit: terminating", self.kind)

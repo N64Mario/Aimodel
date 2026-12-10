@@ -22,6 +22,10 @@ from engine.service.shm import SharedFrame, SharedMouth
 
 log = logging.getLogger(__name__)
 
+SLOW_CHARACTER = (
+    "No suitable NVIDIA graphics card found: the character runs on the processor and will be "
+    "far too slow for live (seconds per picture). It needs an NVIDIA RTX card."
+)
 PREVIEW_MAX = 960
 """Longest side of the preview frames sent to the GUI (the shared buffer is this square)."""
 
@@ -165,6 +169,8 @@ class VideoService:
                 else:
                     self.send(p.evt(p.EVT_NOTICE, level="warning", message=vcam_status))
             device = renderer_device(renderer)
+            if s.avatar.renderer == "liveportrait" and device == "cpu":
+                self.send(p.evt(p.EVT_NOTICE, level="warning", message=SLOW_CHARACTER))
             pipeline = VideoPipeline(
                 source, tracker, renderer, sinks, hud=False, overlap=s.video.overlap_stages,
                 label=AiLabel().apply if s.output.ai_label else None,

@@ -155,6 +155,8 @@ class Controller(QObject):
     def shutdown(self) -> None:
         """Called once when the app closes: engines end, shared memory is freed."""
         self._restart_timer.stop()
+        self.video.request_shutdown()  # both at once, so quitting waits for the slower only
+        self.audio.request_shutdown()
         self.video.shutdown()
         self.audio.shutdown()
         self.frame.close()

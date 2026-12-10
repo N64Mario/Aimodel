@@ -11,7 +11,7 @@ Last updated: 2026-12-10
 | 2 Voice changer | ✅ code done on branch `phase2-voice-rvc` (2026-12-10): live loop, RVC engine, RunPod training (owner's voice trained, owner: "Audios are good"), `.pth` -> ONNX import, CUDA/DirectML/CPU, presets, measured latency. **Only open: live mic test** (owner has no headset yet) |
 | 3 Avatar v1 (head + shoulders) | 🔨 on branch `phase3-avatar`: LivePortrait engine works; **27 fps on an RTX 4090** (2026-10-22, see below). Background fix + lip-sync hook done and checked on a 4090; identity check done. The three look fixes (brow wrinkles, resting smile, sharpness) were already done in October (`brow_raise_max`, `neutral_window_s`, `face_sharpen`). **Next:** speed check on an 8 GB card (RTX 5050 class) |
 | 4 Full body + hands | ⏸ on hold (owner chose Phase 5 first). `tools/runpod_wan_setup.sh` is ready for the Wan-Animate-2 test on a rented H100 |
-| 5 Desktop app | 🔨 on branch `phase5-app` (2026-12-10): all five screens work against the real engines, see "Phase 5" below. **Open:** check face tracking + a character in the app (needs the MediaPipe and LivePortrait model downloads), install the virtual camera (softcam), test with a real webcam and mic |
+| 5 Desktop app | 🔨 on branch `phase5-app` (PR #2): all five screens work against the real engines, and the full chain was checked in the app on the owner's PC (tracking, character, virtual camera, voice), see "Phase 5" below. **Open:** a real webcam + mic test, and speed on an NVIDIA RTX card |
 | 6–9 | not started |
 
 ## Phase 5: desktop app (2026-12-10, Claude 1, branch `phase5-app`)
@@ -39,6 +39,21 @@ Checked on the owner's PC (GTX 750 Ti, no webcam/mic):
   CABLE Input, 0 dropouts after warm-up, load 0.6-0.8, pitch changed live with no restart.
   First start 17 s (12 s is DirectML preparing the networks), **second start 0.2 s**.
 - Studio live with a portrait test video: 30 fps preview with the AI tag, voice running.
+
+Second round (owner OK'd the downloads and the virtual camera install):
+- MediaPipe + LivePortrait models downloaded (checksums OK). softcam v1.8.1 built by the
+  "Build softcam" workflow (fixed: it now builds only the DLL target plus the installer from
+  `examples/softcam_installer`; the test projects needed googletest from NuGet) and
+  **registered on this PC** with the app's own Install code (one admin prompt). Windows lists
+  "DirectShow Softcam".
+- In the app with a test video: tracking found the face in 100 % of frames (~11 fps on this
+  CPU); the virtual camera was read back like Zoom/OBS would and showed exactly the app's
+  output with the AI tag.
+- Character (`samples/character.png`, LivePortrait) animated from the test video in the app
+  and sent to the virtual camera while the voice ran. On this CPU: ~23 s per frame (the GTX
+  750 Ti can't run PyTorch CUDA), so the app now warns in plain words that the character
+  needs an NVIDIA RTX card. On a 4090 it measured 27 fps in Phase 3.
+- Quitting now asks both engines to close at the same time.
 
 Bugs found and fixed while testing: Windows audio needs one long-lived thread (second Go live
 failed to open the device); linked settings were checked one by one (picking a test recording
@@ -471,10 +486,9 @@ failed); start-up flicker of the status; PyTorch was imported on the ONNX voice 
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).
 2. ~~Voice to train~~ done: `samples/voice/me_teaching.mp3` (owner's own voice, consent above).
    Next: the owner rents the RunPod GPU for the training run.
-3. Virtual camera (softcam): the "Build softcam" GitHub workflow makes the DLL; installing it
-   needs one Windows admin OK (Setup -> Install virtual camera). Waiting for the owner's OK.
-4. OK to download the MediaPipe (~30 MB) and LivePortrait (~520 MB) models on this PC, to
-   check face tracking and a character inside the app.
+3. ~~Virtual camera~~ done 2026-12-10 (built by the workflow, registered on this PC).
+4. ~~Model downloads~~ done 2026-12-10.
+5. A webcam + mic (or headset) for the real live test.
 
 ## Decisions already made (don't re-ask)
 
