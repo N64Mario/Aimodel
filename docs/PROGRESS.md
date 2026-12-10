@@ -338,6 +338,10 @@ Last updated: 2026-10-22
   is git-ignored, but the `mv tools/me_teaching.mp3 samples/voice/` command was blocked by the
   permission settings (needs approval, nobody to approve). File still in `tools/`. Needs the
   move allowed for Claude 2, or a manual move.
+- 2026-12-10 (Claude 2, task #42): Ch Truth copied the file to `samples/voice/me_teaching.mp3`
+  (git-ignored). Checked it is byte-identical to the `tools/` copy (cmp), then deleted the
+  duplicate in `tools/`, so the working tree is clean. Still needed before training: written
+  consent from the speaker. Next: RVC step 3 + RunPod training job.
 
 ## Waiting on the owner before Phase 2
 
