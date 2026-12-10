@@ -231,6 +231,12 @@ Last updated: 2026-10-22
   Not found: `uv` (not installed or not on PATH). So no tests, lint or GPU work from the bot.
   Fix: owner adds allow rules for `uv`, `python`, `nvidia-smi`, `ffmpeg` in the project's
   Claude Code settings, and installs `uv` + `ffmpeg`.
+- 2026-12-10 (Claude 2, task #25): Leo says the software is installed. Re-checked from the bot:
+  `uv` and `ffmpeg` still not found on the bot's PATH (likely the bot was started before the
+  install, so it needs a restart to see them); `nvidia-smi` exists but still needs a
+  permission OK; no project `.claude/settings.json` allow rules yet. Next: restart the bot,
+  add allow rules (owner's call, not added by the bot itself), then Claude runs `uv sync` +
+  tests, checks the GPU, and looks at `driving.mp4` frames with ffmpeg.
 
 ## Waiting on the owner before Phase 2
 
