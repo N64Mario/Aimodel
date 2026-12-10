@@ -311,3 +311,25 @@ def test_exported_voice_takes_any_length(tmp_path: Path) -> None:
         out = sess.run(None, feed)[0]
         assert out.shape == (1, 1, keep * 480)
         assert np.isfinite(out).all()
+
+
+def test_presets_round_trip_and_apply(tmp_path: Path) -> None:
+    from engine.voice.presets import (
+        VoicePreset,
+        delete_preset,
+        list_presets,
+        load_preset,
+        save_preset,
+    )
+
+    a = AudioConfig(voice_model=Path("owner.onnx"), pitch_shift=4, index_rate=0.7)
+    save_preset(tmp_path, "Owner high", VoicePreset.from_audio(a))
+    assert list_presets(tmp_path) == ["Owner high"]
+    b = AudioConfig()
+    load_preset(tmp_path, "Owner high").apply(b)
+    assert (b.voice_model, b.pitch_shift, b.index_rate) == (Path("owner.onnx"), 4, 0.7)
+    with pytest.raises(ValueError):
+        save_preset(tmp_path, "../escape", VoicePreset())
+    with pytest.raises(FileNotFoundError):
+        load_preset(tmp_path, "missing")
+    assert delete_preset(tmp_path, "Owner high") and list_presets(tmp_path) == []

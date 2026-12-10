@@ -8,7 +8,7 @@ Last updated: 2026-12-10
 |---|---|
 | 0 Project setup | ✅ done (commit 50c435d) |
 | 1 Tracking + virtual camera | ✅ done (commit b43ab8e). softcam DLL not built yet (no compiler on the laptop) |
-| 2 Voice changer | 🔨 branch `phase2-voice-rvc`: step 1 live loop ✅, **step 3 RVC engine ✅ (CPU-checked)**, training script ready. **Next: RunPod run** (train the owner's voice + speed check), see "Phase 2 step 3" below |
+| 2 Voice changer | ✅ code done on branch `phase2-voice-rvc` (2026-12-10): live loop, RVC engine, RunPod training (owner's voice trained, owner: "Audios are good"), `.pth` -> ONNX import, CUDA/DirectML/CPU, presets, measured latency. **Only open: live mic test** (owner has no headset yet) |
 | 3 Avatar v1 (head + shoulders) | 🔨 on branch `phase3-avatar`: LivePortrait engine works; **27 fps on an RTX 4090** (2026-10-22, see below). Background fix + lip-sync hook done and checked on a 4090; identity check done (face is fine at rest). **Next: the owner picks** (1) forehead wrinkles from strong brow raises, (2) lost resting smile, or (3) sharpness (Claude suggests 1 first), then check speed on an 8 GB card (RTX 5050 class) |
 | 4–9 | not started |
 
@@ -427,6 +427,12 @@ Last updated: 2026-12-10
   (NVIDIA-only vs any GPU) is still open.
 - Next: live mic test (owner has no mic plugged in yet), presets (Phase 2 list), measure on an
   8 GB RTX card, fp16 ONNX for NVIDIA.
+
+### Phase 2 step 5: presets (2026-12-10)
+- `engine/voice/presets.py`: named JSON files in `My Voices/presets/` holding the sound settings
+  (voice, index, pitch, index rate, protect); devices/latency stay in the config.
+- CLI: `aip voice preset save NAME --model X.onnx [--pitch N]`, `preset list`, `preset delete`,
+  and `--preset NAME` on `voice process` / `voice run` (single options still override).
 
 ## Waiting on the owner
 

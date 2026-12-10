@@ -286,6 +286,10 @@ def cmd_track(args: argparse.Namespace) -> int:
 
 def _apply_voice_args(s: Settings, args: argparse.Namespace) -> None:
     a = s.audio
+    if getattr(args, "preset", None):
+        from engine.voice.presets import load_preset
+
+        load_preset(s.paths.voices, args.preset).apply(a)  # single options below still win
     if getattr(args, "gate_db", None) is not None:
         a.gate_open_db = args.gate_db
     if getattr(args, "no_gate", False):
@@ -401,6 +405,39 @@ def cmd_voice_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_voice_preset(args: argparse.Namespace) -> int:
+    from engine.voice.presets import (
+        VoicePreset,
+        delete_preset,
+        list_presets,
+        load_preset,
+        save_preset,
+    )
+
+    s = _load(args)
+    voices = s.paths.voices
+    if args.preset_cmd == "list":
+        names = list_presets(voices)
+        for n in names:
+            p = load_preset(voices, n)
+            print(f"{n:<20} {p.voice_model}  pitch {p.pitch_shift:+g}  index {p.index_rate:g}")
+        if not names:
+            print("no presets yet: aip voice preset save NAME --model VOICE [--pitch N]")
+        return 0
+    if args.preset_cmd == "delete":
+        found = delete_preset(voices, args.name)
+        print("deleted" if found else f"no preset {args.name!r}")
+        return 0 if found else 1
+    _apply_voice_args(s, args)
+    if s.audio.voice_model is None:
+        print("a preset needs a voice: add --model NAME.onnx", file=sys.stderr)
+        return 1
+    path = save_preset(voices, args.name, VoicePreset.from_audio(s.audio))
+    shown = f'"{args.name}"' if " " in args.name else args.name
+    print(f"saved {path}\nuse it: aip voice run --preset {shown}")
+    return 0
+
+
 def cmd_voice_run(args: argparse.Namespace) -> int:
     import logging
 
@@ -479,6 +516,7 @@ def _add_voice_dsp_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--gain-db", type=float, help="output gain in dB")
     p.add_argument("--block-ms", type=int, help="processing block size (no voice model)")
     v = p.add_argument_group("voice model (RVC)")
+    v.add_argument("--preset", help="saved voice preset (single options below override it)")
     v.add_argument("--model", help="RVC voice .pth (path, or a name in My Voices)")
     v.add_argument("--index", help="the voice's .index file (optional)")
     v.add_argument("--pitch", type=float, help="pitch shift in semitones (+12 = octave up)")
@@ -574,6 +612,16 @@ def build_parser() -> argparse.ArgumentParser:
     vi.add_argument("--name", help="name in My Voices (default: the file name)")
     vi.add_argument("--replace", action="store_true", help="overwrite a voice with that name")
     vi.set_defaults(func=cmd_voice_import)
+    vpr = vo_sub.add_parser("preset", help="saved voice settings")
+    vpr_sub = vpr.add_subparsers(dest="preset_cmd", required=True)
+    vps = vpr_sub.add_parser("save", help="save the voice settings under a name")
+    vps.add_argument("name")
+    _add_voice_dsp_args(vps)
+    vps.set_defaults(func=cmd_voice_preset)
+    vpr_sub.add_parser("list", help="list saved presets").set_defaults(func=cmd_voice_preset)
+    vpd = vpr_sub.add_parser("delete", help="delete a preset")
+    vpd.add_argument("name")
+    vpd.set_defaults(func=cmd_voice_preset)
     vr = vo_sub.add_parser("run", help="live: mic (or file) -> voice chain -> virtual mic")
     vr.add_argument("--file", help="play this file instead of the mic")
     vr.add_argument("--loop", action="store_true", help="loop the --file")
