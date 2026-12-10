@@ -293,6 +293,12 @@ Last updated: 2026-10-22
   Recording wish list: one speaker only, quiet room, no music/echo/effects, normal talking
   (some varied pitch/emotion is good), 44.1 or 48 kHz, no clipping, plus a note that the
   speaker agrees to the voice being used to train the product voice.
+- 2026-12-10 (Claude 2, task #32): Leo sent `audio.mp3` (84 s, MP3 128k, 44.1 kHz stereo,
+  quiet: mean -35.6 dB, peak -13 dB). Its metadata shows it is the sound of a **public TikTok
+  video by a third party**, not our consenting speaker. **Not used, not copied to
+  `samples/voice/`**: training a commercial voice on a stranger's voice breaks the "no
+  real-person voice clones" / consent rule, and 84 s is far below the 10-30 min needed anyway.
+  Still waiting for the real recording (own speaker + written consent, see task #31 list).
 
 ## Waiting on the owner before Phase 2
 
