@@ -160,3 +160,16 @@ class SoftcamSink:
         if self._cam:
             self._dll.scDeleteCamera(self._cam)
             self._cam = None
+
+
+def open_virtual_camera(
+    softcam_dll: Path | None, data_dir: Path, width: int, height: int, fps: float
+) -> tuple[SoftcamSink | None, str]:
+    """The virtual camera sink, or ``None`` plus a plain reason (never raises)."""
+    dll = find_softcam_dll(softcam_dll, data_dir)
+    if dll is None:
+        return None, "virtual camera not installed (softcam.dll not found)"
+    try:
+        return SoftcamSink(dll, width, height, fps), "on"
+    except (SoftcamNotAvailable, OSError) as e:
+        return None, f"virtual camera unavailable: {e}"

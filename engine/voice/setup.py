@@ -52,10 +52,16 @@ def voice_version(model: Path) -> str:
     return "v2"
 
 
-def build_voice_stream(a: AudioConfig, models_dir: Path, voices_dir: Path) -> RvcStream:
-    """Load the voice (``.onnx``: ONNX Runtime; ``.pth``: PyTorch) and its shared encoders."""
-    from engine.voice.rvc.stream import RvcStream, StreamConfig
+def voice_key(a: AudioConfig, voices_dir: Path) -> tuple[str, str, str]:
+    """What identifies a loaded voice: (model file, index file, device)."""
+    assert a.voice_model is not None
+    model = resolve_voice_file(a.voice_model, voices_dir)
+    index = voice_index_for(a, model, voices_dir)
+    return str(model), str(index or ""), a.rvc_device
 
+
+def load_voice(a: AudioConfig, models_dir: Path, voices_dir: Path) -> SegmentConverter:
+    """Load the voice (``.onnx``: ONNX Runtime; ``.pth``: PyTorch) and its shared encoders."""
     assert a.voice_model is not None
     model = resolve_voice_file(a.voice_model, voices_dir)
     if not model.exists():
@@ -63,8 +69,7 @@ def build_voice_stream(a: AudioConfig, models_dir: Path, voices_dir: Path) -> Rv
     index = voice_index_for(a, model, voices_dir)
     voice: SegmentConverter
     if model.suffix.lower() == ".onnx":
-        from engine.voice.rvc.export import encoder_paths
-        from engine.voice.rvc.onnx_voice import OnnxVoice
+        from engine.voice.rvc.onnx_voice import OnnxVoice, encoder_paths
 
         hubert, rmvpe = encoder_paths(models_dir, voice_version(model))
         if not (hubert.exists() and rmvpe.exists()):
@@ -85,7 +90,18 @@ def build_voice_stream(a: AudioConfig, models_dir: Path, voices_dir: Path) -> Rv
             index_path=index,
             device=a.rvc_device,
         )
+    return voice
+
+
+def build_voice_stream(
+    a: AudioConfig, models_dir: Path, voices_dir: Path, voice: SegmentConverter | None = None
+) -> RvcStream:
+    """The streaming voice changer; pass ``voice`` to reuse one that is already loaded."""
     from engine.voice.rvc.npdsp import VoiceParams
+    from engine.voice.rvc.stream import RvcStream, StreamConfig
+
+    if voice is None:
+        voice = load_voice(a, models_dir, voices_dir)
 
     params = VoiceParams(pitch_shift=a.pitch_shift, index_rate=a.index_rate, protect=a.protect)
     cfg = StreamConfig(
@@ -95,7 +111,10 @@ def build_voice_stream(a: AudioConfig, models_dir: Path, voices_dir: Path) -> Rv
 
 
 def build_chain(
-    a: AudioConfig, models_dir: Path | None = None, voices_dir: Path | None = None
+    a: AudioConfig,
+    models_dir: Path | None = None,
+    voices_dir: Path | None = None,
+    voice: SegmentConverter | None = None,
 ) -> Chain:
     """Noise gate -> voice model (if one is set) -> output gain."""
     procs: list[Processor] = []
@@ -106,6 +125,6 @@ def build_chain(
     if uses_voice_model(a):
         if models_dir is None or voices_dir is None:
             raise ValueError("a voice model needs models_dir and voices_dir")
-        procs.append(build_voice_stream(a, models_dir, voices_dir))
+        procs.append(build_voice_stream(a, models_dir, voices_dir, voice))
     procs.append(Gain(a.output_gain_db))
     return Chain(procs)

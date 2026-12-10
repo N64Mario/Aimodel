@@ -116,36 +116,13 @@ def _mouth_track(s: Settings) -> Any:
 
 def _make_renderer(s: Settings, *, profile: bool = False) -> Any:
     """Debug overlay (Phase 1) or the LivePortrait avatar (Phase 3)."""
-    if s.avatar.renderer == "debug":
-        from engine.avatar.debug_overlay import DebugOverlayRenderer
+    from engine.avatar.factory import make_renderer
 
-        return DebugOverlayRenderer()
-
-    from engine.avatar.character import prepare_character, read_image
-    from engine.avatar.liveportrait.network import LivePortraitNet, pick_device
-    from engine.avatar.liveportrait.renderer import LivePortraitRenderer
-
-    assert s.avatar.character_image is not None
-    char = prepare_character(
-        s.avatar.character_image,
-        s.paths.models,
-        canvas_height=s.avatar.canvas_height,
-        with_matte=s.avatar.background != "original",
-    )
-    bg = None
-    if s.avatar.background == "image":
-        if s.output.background_path is None:
-            raise SystemExit("--bg-image (or output.background_path) is required")
-        bg = read_image(s.output.background_path)
-    net = LivePortraitNet(
-        s.paths.models,
-        pick_device(s.avatar.device),
-        s.avatar.fp16,
-        compile=s.avatar.compile,
-        cuda_graphs=s.avatar.cuda_graphs,
-    )
-    mouth = _mouth_track(s) if s.avatar.lip_sync != "off" else None
-    return LivePortraitRenderer(net, char, s.avatar, background=bg, mouth=mouth, profile=profile)
+    mouth = _mouth_track(s) if s.avatar.renderer != "debug" and s.avatar.lip_sync != "off" else None
+    try:
+        return make_renderer(s, mouth=mouth, profile=profile)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
 
 
 def cmd_character_check(args: argparse.Namespace) -> int:
@@ -172,10 +149,7 @@ def cmd_track(args: argparse.Namespace) -> int:
         NullSink,
         PreviewWindow,
         RecorderSink,
-        SoftcamNotAvailable,
-        SoftcamSink,
         VideoSink,
-        find_softcam_dll,
     )
     from engine.pipeline import VideoPipeline
     from engine.tracking.mediapipe_tracker import MediaPipeTracker
@@ -236,14 +210,13 @@ def cmd_track(args: argparse.Namespace) -> int:
     if s.output.preview and not args.no_preview:
         sinks.append(PreviewWindow(out_w, out_h, on_key=on_key))
     if s.output.virtual_camera and not args.no_vcam:
-        dll = find_softcam_dll(s.output.softcam_dll, s.data_dir)
-        if dll is None:
-            log.warning("softcam.dll not found: virtual camera disabled (see docs/PHASE1.md)")
+        from engine.output.video import open_virtual_camera
+
+        cam, why = open_virtual_camera(s.output.softcam_dll, s.data_dir, out_w, out_h, s.video.fps)
+        if cam is None:
+            log.warning("%s (see docs/PHASE1.md)", why)
         else:
-            try:
-                sinks.append(SoftcamSink(dll, out_w, out_h, s.video.fps))
-            except (SoftcamNotAvailable, OSError) as e:
-                log.warning("virtual camera disabled: %s", e)
+            sinks.append(cam)
     if args.record:
         sinks.append(RecorderSink(Path(args.record), out_w, out_h, s.video.fps))
     if not sinks:
@@ -251,8 +224,19 @@ def cmd_track(args: argparse.Namespace) -> int:
 
     source = open_source(s.video, realtime=not args.fast)
     tracker = MediaPipeTracker(s.tracking, s.paths.models)
+    label = None
+    if s.output.ai_label:
+        from engine.output.label import AiLabel
+
+        label = AiLabel().apply
     pipeline = VideoPipeline(
-        source, tracker, renderer, sinks, hud=not args.no_hud, overlap=s.video.overlap_stages
+        source,
+        tracker,
+        renderer,
+        sinks,
+        hud=not args.no_hud,
+        overlap=s.video.overlap_stages,
+        label=label,
     )
     try:
         report = pipeline.run(
@@ -367,41 +351,22 @@ def cmd_voice_process(args: argparse.Namespace) -> int:
 
 def cmd_voice_import(args: argparse.Namespace) -> int:
     """RVC ``.pth`` (+ ``.index``) -> My Voices: ``NAME.onnx`` + ``NAME.index`` + ``NAME.json``."""
-    import datetime as dt
-    import json
-    import shutil
-
-    from engine.voice.rvc.export import ensure_encoders_onnx, export_voice
+    from engine.voice.rvc.export import import_voice
 
     s = _load(args)
     src = Path(args.pth)
-    if not src.exists():
-        print(f"not found: {src}", file=sys.stderr)
-        return 1
-    name = args.name or src.stem
-    voices = s.paths.voices
-    voices.mkdir(parents=True, exist_ok=True)
-    out = voices / f"{name}.onnx"
-    if out.exists() and not args.replace:
-        print(f"{out} already exists (use --replace)", file=sys.stderr)
-        return 1
     print(f"converting {src.name} (about a minute)...")
-    info = export_voice(src, out)
-    index = None
-    if args.index:
-        index = voices / f"{name}.index"
-        shutil.copyfile(args.index, index)
-    meta = {
-        "name": name, "version": info.version, "f0": info.has_f0,
-        "sample_rate": info.sample_rate, "source": src.name,
-        "index": None if index is None else index.name,
-        "imported": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
-    }  # fmt: skip
-    out.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print("preparing the shared speech + pitch models (first time only)...")
-    ensure_encoders_onnx(s.paths.models, info.version)
-    print(f"voice '{name}' ready: {out}")
-    print(f"use it: aip voice run --model {name}.onnx")
+    try:
+        out = import_voice(
+            src, s.paths.voices, s.paths.models, name=args.name,
+            index=Path(args.index) if args.index else None, replace=args.replace,
+        )  # fmt: skip
+    except (FileNotFoundError, FileExistsError) as e:
+        print(f"{e} (use --replace to overwrite)" if isinstance(e, FileExistsError) else
+              f"not found: {e}", file=sys.stderr)  # fmt: skip
+        return 1
+    print(f"voice '{out.stem}' ready: {out}")
+    print(f"use it: aip voice run --model {out.name}")
     return 0
 
 
@@ -535,6 +500,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = p.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("app", help="open the desktop app").set_defaults(func=cmd_app)
     sub.add_parser("doctor", help="check hardware").set_defaults(func=cmd_doctor)
     sub.add_parser("paths", help="show/create data dirs").set_defaults(func=cmd_paths)
 
@@ -632,6 +598,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_voice_dsp_args(vr)
     vr.set_defaults(func=cmd_voice_run)
     return p
+
+
+def cmd_app(args: argparse.Namespace) -> int:
+    from app.main import run
+
+    return run([sys.argv[0]])
 
 
 def main(argv: Sequence[str] | None = None) -> int:
