@@ -8,10 +8,12 @@ while live), or just a save (while stopped).
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from app.cloud_control import CloudControl, gpu_order
 from app.engine_process import EngineProcess
 from app.settings_store import SettingsStore
 from engine.service.shm import SharedFrame, SharedMouth
@@ -64,6 +66,20 @@ class Controller(QObject):
         for eng in (self.video, self.audio):
             eng.error.connect(lambda msg, _d, e=eng: self.message.emit("error", msg))
             eng.notice.connect(lambda lvl, msg: self.message.emit(lvl, msg))
+            eng.stats.connect(self._engine_stats)
+        # cloud GPU ("Run on: Cloud GPU")
+        self.cloud = CloudControl(store.settings.data_dir, self)
+        self.cloud.stateChanged.connect(self._cloud_state)
+        self.cloud.leftoversCleaned.connect(
+            lambda ids: self.message.emit(
+                "warning", f"A cloud GPU left running last time was stopped ({', '.join(ids)})."
+            )
+        )
+        self._cloud: dict[str, str] | None = None  # {"url", "token"} once the worker is up
+        self._link_ok_at = 0.0
+        self._link_timer = QTimer(self)
+        self._link_timer.setInterval(1000)
+        self._link_timer.timeout.connect(self._check_link)
 
     @property
     def settings(self) -> Any:
@@ -103,37 +119,99 @@ class Controller(QObject):
             return
         snap = self.store.snapshot()
         if self._pending_restart["video"]:
-            self.video.start(snap)
+            self._start(self.video, snap)
         if self._pending_restart["audio"]:
-            self.audio.start(snap)
+            self._start(self.audio, snap)
         self._pending_restart = {"video": False, "audio": False}
 
     # --- live -------------------------------------------------------------------------------
+
+    @property
+    def on_cloud(self) -> bool:
+        return bool(self.settings.cloud.enabled)
+
+    def _start(self, eng: EngineProcess, snap: dict[str, Any]) -> None:
+        if self.on_cloud and self._cloud is None:
+            return  # waiting for the cloud GPU; started when it is ready
+        eng.start(snap, self._cloud if self.on_cloud else None)
 
     def go_live(self) -> None:
         if not (self.video_on or self.voice_on):
             self.message.emit("warning", "Turn on the video or the voice first.")
             return
-        snap = self.store.snapshot()
-        if self.video_on:
-            self.video.start(snap)
-        if self.voice_on:
-            self.audio.start(snap)
+        if self.on_cloud:
+            from cloud.provider import ProviderError
+
+            try:
+                self.cloud.start(self.settings.cloud, gpu_order(self.settings.cloud.gpu))
+            except ProviderError as e:
+                self.message.emit("error", str(e))
+                return
+            self._cloud = None
+        else:
+            snap = self.store.snapshot()
+            if self.video_on:
+                self.video.start(snap)
+            if self.voice_on:
+                self.audio.start(snap)
         self.live = True
         self.liveChanged.emit(True)
 
     def stop_live(self) -> None:
         self._restart_timer.stop()
+        self._link_timer.stop()
         self.video.stop()
         self.audio.stop()
+        if self.cloud.active:
+            self.cloud.stop("stopped by you")
+        self._cloud = None
         self.live = False
         self.liveChanged.emit(False)
+
+    # --- cloud --------------------------------------------------------------------------------
+
+    def _cloud_state(self, state: str, data: dict[str, Any]) -> None:
+        if state == "connected":
+            first = self._cloud is None
+            self._cloud = {"url": data["url"], "token": data["token"]}
+            if first and self.live:
+                self._link_ok_at = time.monotonic() + 30  # engines get time to connect
+                self._link_timer.start()
+                snap = self.store.snapshot()
+                if self.video_on:
+                    self._start(self.video, snap)
+                if self.voice_on:
+                    self._start(self.audio, snap)
+        elif state == "warning":
+            mins = max(1, round(float(data.get("seconds_left", 0)) / 60))
+            self.message.emit("warning", f"The cloud GPU stops in about {mins} min "
+                                         "(session time limit, Settings → Cloud).")  # fmt: skip
+        elif state == "lost":
+            self.message.emit("warning", "Lost the connection to the cloud GPU. Trying again…")
+        elif state in ("ended", "failed"):
+            cost = float(data.get("cost", 0.0))
+            reason = str(data.get("reason", ""))
+            if self.live:
+                self.stop_live()
+            if state == "failed":
+                self.message.emit("error", f"Cloud GPU: {reason}")
+            else:
+                self.message.emit("info", f"Cloud GPU stopped ({reason}). Cost about ${cost:.2f}.")
+
+    def _engine_stats(self, st: dict[str, Any]) -> None:
+        # "connecting"/"uploading" = the worker is still loading: the link is alive
+        if st.get("cloud_link") in ("ready", "connecting", "uploading"):
+            self._link_ok_at = max(self._link_ok_at, time.monotonic())
+
+    def _check_link(self) -> None:
+        if self._cloud is not None and self.cloud.active:
+            self.cloud.report_link(time.monotonic() - self._link_ok_at < 5.0)
 
     def set_video_on(self, on: bool) -> None:
         self.video_on = on
         if self.live:
             if on:
-                self.video.start(self.store.snapshot())
+                self._start(self.video, self.store.snapshot())
             else:
                 self.video.stop()
             if not (on or self.voice_on):
@@ -143,7 +221,7 @@ class Controller(QObject):
         self.voice_on = on
         if self.live:
             if on:
-                self.audio.start(self.store.snapshot())
+                self._start(self.audio, self.store.snapshot())
             else:
                 self.audio.stop()
             if not (on or self.video_on):
@@ -159,5 +237,7 @@ class Controller(QObject):
         self.audio.request_shutdown()
         self.video.shutdown()
         self.audio.shutdown()
+        self._link_timer.stop()
+        self.cloud.shutdown()  # waits until the cloud GPU is confirmed stopped
         self.frame.close()
         self.mouth.close()

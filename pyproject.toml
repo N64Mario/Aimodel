@@ -22,7 +22,10 @@ voice = ["sounddevice>=0.5", "onnxruntime-gpu>=1.19", "torch>=2.7", "scipy>=1.13
          "onnx>=1.17", "onnxscript>=0.2"]
 app = ["PySide6>=6.7", "keyring>=25"]
 avatar = ["torch>=2.7", "torchvision>=0.22", "scipy>=1.13"]
-worker = ["aiortc>=1.9"]
+# Cloud mode: the app and the worker talk over a WebSocket (Runpod pods have no UDP, see
+# docs/CLOUD.md), so WebRTC/aiortc is not used.
+cloud = ["websockets>=14"]
+worker = ["websockets>=14"]
 server = ["fastapi>=0.115", "uvicorn>=0.30", "sqlalchemy>=2.0", "psycopg[binary]>=3.2"]
 
 [project.scripts]
@@ -56,7 +59,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-packages = ["aip", "app", "common", "engine"]
+packages = ["aip", "app", "cloud", "common", "engine", "worker"]
 exclude = ["engine/avatar/liveportrait/modules/", "engine/voice/rvc/infer_pack/"]
 plugins = ["pydantic.mypy"]
 

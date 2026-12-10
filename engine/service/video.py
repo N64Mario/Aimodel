@@ -84,7 +84,7 @@ class VideoService:
         name = msg["cmd"]
         if name == p.START:
             self.stop()
-            self.start(Settings(**msg["settings"]))
+            self.start(Settings(**msg["settings"]), msg.get("cloud"))
         elif name == p.STOP:
             self.stop()
         elif name == p.RECALIBRATE:
@@ -99,11 +99,11 @@ class VideoService:
         self.state = st
         self.send(p.state(st, detail))
 
-    def start(self, s: Settings) -> None:
+    def start(self, s: Settings, cloud: dict[str, str] | None = None) -> None:
         self._stop = threading.Event()
         self._set_state("starting", "Loading…")
-        self._thread = threading.Thread(target=self._run, args=(s, self._stop), name="video",
-                                        daemon=True)  # fmt: skip
+        self._thread = threading.Thread(target=self._run, args=(s, self._stop, cloud),
+                                        name="video", daemon=True)  # fmt: skip
         self._thread.start()
 
     def stop(self) -> None:
@@ -128,8 +128,9 @@ class VideoService:
 
     # --- worker thread --------------------------------------------------------------------
 
-    def _run(self, s: Settings, stop: threading.Event) -> None:
+    def _run(self, s: Settings, stop: threading.Event, cloud: dict[str, str] | None = None) -> None:
         from engine.avatar.factory import make_renderer, renderer_device
+        from engine.cloud.remote import NullTracker
         from engine.io.frames import open_source
         from engine.output.label import AiLabel
         from engine.output.video import open_virtual_camera
@@ -140,8 +141,19 @@ class VideoService:
         failed = False
         try:
             out_w, out_h = s.video.output_width, s.video.output_height
-            self._set_state("starting", "Loading the character…")
-            renderer = make_renderer(s, mouth=self.mouth)
+            renderer: Any
+            if cloud:
+                from engine.cloud.remote import RemoteRenderer, cloud_files, cloud_settings
+
+                self._set_state("starting", "Connecting to the cloud GPU…")
+                files = cloud_files(s, "video")
+                size = (out_w, out_h)
+                renderer = RemoteRenderer(cloud["url"], cloud["token"], cloud_settings(s), size,
+                                          files=files)  # fmt: skip
+                closers.append(renderer)
+            else:
+                self._set_state("starting", "Loading the character…")
+                renderer = make_renderer(s, mouth=self.mouth)
             if stop.is_set():
                 return
             self._renderer = renderer
@@ -150,7 +162,8 @@ class VideoService:
                 s.tracking.pose = s.tracking.pose and "pose" in needs
                 s.tracking.hands = s.tracking.hands and "hands" in needs
             self._set_state("starting", "Starting tracking…")
-            tracker = (self.make_tracker or MediaPipeTracker)(s.tracking, s.paths.models)
+            make_tracker = NullTracker if cloud else (self.make_tracker or MediaPipeTracker)
+            tracker = make_tracker(s.tracking, s.paths.models)
             closers.append(tracker)
             if stop.is_set():
                 return
@@ -168,7 +181,7 @@ class VideoService:
                     self._vcam = cam
                 else:
                     self.send(p.evt(p.EVT_NOTICE, level="warning", message=vcam_status))
-            device = renderer_device(renderer)
+            device = "cloud" if cloud else renderer_device(renderer)
             if s.avatar.renderer == "liveportrait" and device == "cpu":
                 self.send(p.evt(p.EVT_NOTICE, level="warning", message=SLOW_CHARACTER))
             pipeline = VideoPipeline(
@@ -180,6 +193,7 @@ class VideoService:
                 if self.state != "running":
                     self._set_state("running")
                 render = r.stages_ms.get("render")
+                cloud_ms = renderer.latency_ms()[0] if cloud else None
                 self.send(
                     p.evt(
                         p.EVT_STATS,
@@ -194,6 +208,8 @@ class VideoService:
                         vcam=vcam_status,
                         vcam_connected=bool(getattr(self._vcam, "connected", False)),
                         memory_mb=r.rss_peak_mb,
+                        cloud_ms=cloud_ms,
+                        cloud_link=renderer.link.state if cloud else None,
                         t=now_ms(),
                     )
                 )

@@ -207,6 +207,12 @@ class OutputConfig(_Section):
 
 class CloudConfig(_Section):
     provider: Literal["runpod"] = "runpod"
+    enabled: bool = False
+    """Studio "Run on": False = this PC, True = a rented cloud GPU."""
+    gpu: str | None = None
+    """Preferred GPU type (provider id); other suitable GPUs are tried if it is sold out."""
+    image: str = "ghcr.io/n64mario/aimodel-worker:latest"
+    """Docker image with the worker (built from worker/Dockerfile)."""
     max_session_minutes: int = Field(35, ge=5, le=240)
     warn_before_stop_minutes: int = Field(5, ge=1)
     connection_lost_grace_seconds: int = Field(60, ge=10, le=600)

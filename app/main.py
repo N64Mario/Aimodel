@@ -108,7 +108,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.ctl.live:
-            ok = QMessageBox.question(self, "Quit", "You are live. Stop and quit?")
+            text = "You are live. Stop and quit?"
+            if self.ctl.cloud.active:
+                text = "You are live on a cloud GPU. Stop it and quit?"
+            ok = QMessageBox.question(self, "Quit", text)
             if ok != QMessageBox.StandardButton.Yes:
                 event.ignore()
                 return
@@ -130,6 +133,7 @@ def run(argv: Sequence[str] | None = None) -> int:
     ctl = Controller(store)
     win = MainWindow(ctl)
     win.show()
+    ctl.cloud.cleanup_async()  # a cloud GPU left running by a crash is stopped now
     try:
         code = app.exec()
     finally:

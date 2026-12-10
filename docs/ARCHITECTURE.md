@@ -41,7 +41,7 @@ flowchart LR
 
     GUI -->|RunPod API: list GPUs,<br/>create / stop pod| RP[RunPod API]
     RP --> WK
-    GUI <-->|WebRTC: camera + mic up,<br/>avatar video + voice down| WK
+    GUI <-->|WebSocket: camera + mic up,<br/>avatar video + voice down| WK
     WK -->|optional RTMP| YT[YouTube / TikTok]
     GUI -->|activate, check license| LS
     WK -->|verify license token| LS
@@ -100,8 +100,8 @@ plus the context window. Target is under 100 ms.
 ## 5. Cloud mode
 
 The worker container runs **the same `engine` package**. Only the input and output change:
-frames and audio come from WebRTC instead of the webcam and mic, and results go back through
-WebRTC (and/or RTMP directly to YouTube/TikTok).
+frames and audio come from the app over a WebSocket instead of the webcam and mic, and results
+go back the same way (WebRTC was planned, but Runpod pods have no UDP: see `docs/CLOUD.md`).
 
 Pod lifecycle, owned by `cloud/` in the app:
 

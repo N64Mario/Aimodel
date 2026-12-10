@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from common.config import AudioConfig
 from engine.voice.dsp import Chain, Gain, GateConfig, NoiseGate, Processor
@@ -128,3 +128,27 @@ def build_chain(
         procs.append(build_voice_stream(a, models_dir, voices_dir, voice))
     procs.append(Gain(a.output_gain_db))
     return Chain(procs)
+
+
+def apply_live_update(chain: Chain, msg: dict[str, Any]) -> None:
+    """Apply live changes to a running chain (no restart).
+
+    ``msg`` = ``{"voice": {"pitch_shift", "index_rate", "protect"}, "gate_open_db",
+    "output_gain_db"}``, any subset. Unknown fields are ignored.
+    """
+    import dataclasses
+
+    from engine.voice.rvc.stream import RvcStream
+
+    voice = msg.get("voice") or {}
+    for proc in chain.processors:
+        if isinstance(proc, RvcStream) and voice:
+            fields = {k: float(v) for k, v in voice.items()
+                      if k in ("pitch_shift", "index_rate", "protect")}  # fmt: skip
+            proc.params = dataclasses.replace(proc.params, **fields)
+        elif isinstance(proc, NoiseGate) and "gate_open_db" in msg:
+            proc.cfg = dataclasses.replace(proc.cfg, open_db=float(msg["gate_open_db"]))
+        elif isinstance(proc, Gain) and "output_gain_db" in msg:
+            proc.factor = float(10 ** (float(msg["output_gain_db"]) / 20))
+        elif hasattr(proc, "update") and voice and not isinstance(proc, (NoiseGate, Gain)):
+            proc.update(voice=voice)  # the cloud voice: only voice changes go to the pod

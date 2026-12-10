@@ -12,7 +12,8 @@ Last updated: 2026-12-10
 | 3 Avatar v1 (head + shoulders) | 🔨 on branch `phase3-avatar`: LivePortrait engine works; **27 fps on an RTX 4090** (2026-10-22, see below). Background fix + lip-sync hook done and checked on a 4090; identity check done. The three look fixes (brow wrinkles, resting smile, sharpness) were already done in October (`brow_raise_max`, `neutral_window_s`, `face_sharpen`). **Next:** speed check on an 8 GB card (RTX 5050 class) |
 | 4 Full body + hands | ⏸ on hold (owner chose Phase 5 first). `tools/runpod_wan_setup.sh` is ready for the Wan-Animate-2 test on a rented H100 |
 | 5 Desktop app | 🔨 on branch `phase5-app` (PR #2): all five screens work against the real engines, and the full chain was checked in the app on the owner's PC (tracking, character, virtual camera, voice), see "Phase 5" below. **Open:** a real webcam + mic test, and speed on an NVIDIA RTX card |
-| 6–9 | not started |
+| 6 Cloud | 🔨 on branch `phase6-cloud` (2026-12-10): Runpod pods with a WebSocket link (no UDP on pods, so no WebRTC), four "always stop" safety nets, cost + time left in the Studio, Settings → Cloud card. All tested locally with a real worker on this PC and a fake Runpod. **Open:** build the worker image, first paid test on Runpod (owner's key). See `docs/CLOUD.md` |
+| 7–9 | not started |
 
 ## Phase 5: desktop app (2026-12-10, Claude 1, branch `phase5-app`)
 
@@ -489,6 +490,8 @@ failed); start-up flicker of the status; PyTorch was imported on the ONNX voice 
 3. ~~Virtual camera~~ done 2026-12-10 (built by the workflow, registered on this PC).
 4. ~~Model downloads~~ done 2026-12-10.
 5. A webcam + mic (or headset) for the real live test.
+6. Cloud (Phase 6): OK to build the worker image (GitHub workflow) and to spend ~$1 on the
+   first Runpod test; the owner enters their Runpod API key in the app themselves.
 
 ## Decisions already made (don't re-ask)
 
