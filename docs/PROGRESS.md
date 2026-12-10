@@ -312,6 +312,10 @@ Last updated: 2026-10-22
 - 2026-12-10 (Claude 2, task #35): Ch Truth put the audio in a "Team work" folder on the
   desktop. Not opened: Claude may only work inside the project folder. Asked for the file to be
   copied into `samples/voice/` in the project (folder doesn't exist yet; create it).
+- 2026-12-10 (Claude 2, task #36): Told the audio is in the project's `tools/` folder. It isn't:
+  `tools/` holds only the 4 tracked scripts, and no new audio/video file or file over 5 MB
+  is anywhere in the project (besides old task files). Maybe copied into another copy of the
+  repo or not finished. Asked to check and copy again.
 
 ## Waiting on the owner before Phase 2
 
