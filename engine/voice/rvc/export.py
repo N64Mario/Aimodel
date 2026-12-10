@@ -160,11 +160,21 @@ def _export(
     tmp = out.with_suffix(".tmp.onnx")
     with warnings.catch_warnings(), torch.no_grad():
         warnings.simplefilter("ignore")
-        torch.onnx.export(
-            model.eval(), args, str(tmp), dynamo=True, opset_version=OPSET,
-            external_data=False, input_names=names, output_names=[output],
-            dynamic_shapes=dynamic, verbose=False,
-        )  # fmt: skip
+        try:
+            torch.onnx.export(
+                model.eval(), args, str(tmp), dynamo=True, opset_version=OPSET,
+                external_data=False, input_names=names, output_names=[output],
+                dynamic_shapes=dynamic, verbose=False,
+            )  # fmt: skip
+        except Exception as e:
+            # Some torch versions (e.g. 2.11) can't trace RMVPE's bidirectional GRU with
+            # torch.export; the older TorchScript exporter handles it fine.
+            log.warning("new ONNX exporter failed (%s); using the classic one", type(e).__name__)
+            axes = {n: {ax: f"{n}_{ax}" for ax in d} for n, d in dynamic.items() if d}
+            torch.onnx.export(
+                model.eval(), args, str(tmp), dynamo=False, opset_version=OPSET,
+                input_names=names, output_names=[output], dynamic_axes=axes,
+            )  # fmt: skip
     proto = onnx.load(str(tmp))
     make_dml_friendly(proto)
     for k, v in meta.items():
