@@ -334,6 +334,10 @@ Last updated: 2026-10-22
   needed: written consent from the speaker, and the file moved to `samples/voice/`.
 - 2026-12-10 (Claude 2, task #40): Leo: "Bro, I am speechless." No request in it; nothing
   changed. Replied asking what he wants next (consent, move file, start RVC training setup).
+- 2026-12-10 (Claude 2, task #41): Leo asked Claude to move the file. `samples/voice/` exists and
+  is git-ignored, but the `mv tools/me_teaching.mp3 samples/voice/` command was blocked by the
+  permission settings (needs approval, nobody to approve). File still in `tools/`. Needs the
+  move allowed for Claude 2, or a manual move.
 
 ## Waiting on the owner before Phase 2
 
