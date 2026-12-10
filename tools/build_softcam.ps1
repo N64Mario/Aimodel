@@ -27,8 +27,12 @@ if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 git clone --depth 1 --branch $Version https://github.com/tshino/softcam.git $work
 if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
 
-& $msbuild (Join-Path $work "softcam.sln") /m /p:Configuration=Release /p:Platform=x64 /v:minimal
-if ($LASTEXITCODE -ne 0) { throw "build failed" }
+# Only the DLL: softcam's own test projects need googletest from NuGet, which we don't need.
+& $msbuild (Join-Path $work "softcam.sln") /t:softcam /m /p:Configuration=Release /p:Platform=x64 /v:minimal
+if ($LASTEXITCODE -ne 0) { throw "softcam build failed" }
+# The installer (registers the camera with Windows) is a separate example solution.
+& $msbuild (Join-Path $work "examples\softcam_installer\softcam_installer.sln") /m /p:Configuration=Release /p:Platform=x64 /v:minimal
+if ($LASTEXITCODE -ne 0) { throw "softcam_installer build failed" }
 
 New-Item -ItemType Directory -Force $dest | Out-Null
 foreach ($name in "softcam.dll", "softcam_installer.exe") {
