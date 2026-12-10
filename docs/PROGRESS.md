@@ -402,6 +402,32 @@ Last updated: 2026-12-10
 - Next: owner listens to the demos; then speed on an 8 GB card, ONNX/TensorRT to cut block
   overhead (target 100 ms), live mic test into VB-Cable.
 
+### Phase 2 step 4: ONNX voices (2026-12-10)
+- The owner listened to the RunPod demos: **"Audios are good"**.
+- `aip voice import X.pth --index X.index [--name N]` -> My Voices: `N.onnx` (+ `N.index`,
+  `N.json`). First import also exports the shared encoders to `models/rvc/hubert_base_v2.onnx`
+  and `rmvpe.onnx`. Use with `--model N.onnx` / `audio.voice_model: N.onnx` (the `.index` next to
+  it is picked up automatically). The ONNX path (`onnx_voice.py` + `npdsp.py`) needs **no
+  PyTorch**; `.pth` still works through PyTorch.
+- `export.py`: torch.onnx dynamo export, opset 18, any input length. Fixes needed and their tests:
+  RVC's relative attention uses `int()`/`max()` on lengths (froze the graph to one length) ->
+  symbolic versions swapped in while exporting; weight norm baked into fixed weights at load
+  (`_bake_weight_norm`, also speeds up the PyTorch path); DirectML rejects Reshape `allowzero=1`
+  and an explicit all-zero ConvTranspose `output_padding` -> both removed (no-ops here).
+- Parity on the owner's voice (CPU): HuBERT min cosine 1.0, numpy mel vs torch max diff 0.0003,
+  pitch voicing 100% / max 0.002 cents, output log-mel distance torch-vs-ONNX 0.282 = the same
+  as torch-vs-torch with another noise seed (0.283).
+- Speed on this PC (i7-3770 + **GTX 750 Ti 2 GB, 2014**), p50 per block:
+  PyTorch CPU 1269 ms (160 ms block) -> ONNX CPU 757 ms -> ONNX DirectML 256 ms.
+  DirectML 160 ms block + 400 ms context: 160 ms (RTF ~1.0, borderline);
+  **400 ms block + 400 ms context: 234 ms, RTF p95 0.64 = live works on this old card** with
+  ~0.45 s delay (fine for testing only). A modern GPU is the real target (4090: 53 ms per 160 ms).
+- Packaging note: `onnxruntime-gpu` (CUDA) and `onnxruntime-directml` are separate wheels that
+  both install the `onnxruntime` module; the dev PC uses DirectML. Which build(s) the .exe ships
+  (NVIDIA-only vs any GPU) is still open.
+- Next: live mic test (owner has no mic plugged in yet), presets (Phase 2 list), measure on an
+  8 GB RTX card, fp16 ONNX for NVIDIA.
+
 ## Waiting on the owner
 
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,7 @@ from engine.voice.dsp import Chain, Gain, GateConfig, NoiseGate, Processor
 from engine.voice.loop import LoopConfig
 
 if TYPE_CHECKING:
-    from engine.voice.rvc.stream import RvcStream
+    from engine.voice.rvc.stream import RvcStream, SegmentConverter
 
 
 def uses_voice_model(a: AudioConfig) -> bool:
@@ -35,20 +36,57 @@ def resolve_voice_file(path: Path, voices_dir: Path) -> Path:
     return voices_dir / path
 
 
+def voice_index_for(a: AudioConfig, model: Path, voices_dir: Path) -> Path | None:
+    """The configured index, else ``<voice>.index`` next to the voice file (if it exists)."""
+    if a.voice_index is not None:
+        return resolve_voice_file(a.voice_index, voices_dir)
+    sibling = model.with_suffix(".index")
+    return sibling if sibling.exists() else None
+
+
+def voice_version(model: Path) -> str:
+    """RVC version of an imported ``.onnx`` voice, from the ``.json`` written next to it."""
+    meta = model.with_suffix(".json")
+    if meta.exists():
+        return str(json.loads(meta.read_text(encoding="utf-8")).get("version", "v2"))
+    return "v2"
+
+
 def build_voice_stream(a: AudioConfig, models_dir: Path, voices_dir: Path) -> RvcStream:
-    """Load the RVC voice (downloads the shared base models on first use)."""
-    from engine.models import ensure_model
+    """Load the voice (``.onnx``: ONNX Runtime; ``.pth``: PyTorch) and its shared encoders."""
     from engine.voice.rvc.stream import RvcStream, StreamConfig
-    from engine.voice.rvc.voice import RvcVoice, VoiceParams
 
     assert a.voice_model is not None
-    voice = RvcVoice(
-        resolve_voice_file(a.voice_model, voices_dir),
-        hubert_path=ensure_model("rvc_hubert_base", models_dir, timeout_s=600),
-        rmvpe_path=ensure_model("rvc_rmvpe", models_dir, timeout_s=600),
-        index_path=None if a.voice_index is None else resolve_voice_file(a.voice_index, voices_dir),
-        device=a.rvc_device,
-    )
+    model = resolve_voice_file(a.voice_model, voices_dir)
+    if not model.exists():
+        raise FileNotFoundError(f"voice file not found: {model}")
+    index = voice_index_for(a, model, voices_dir)
+    voice: SegmentConverter
+    if model.suffix.lower() == ".onnx":
+        from engine.voice.rvc.export import encoder_paths
+        from engine.voice.rvc.onnx_voice import OnnxVoice
+
+        hubert, rmvpe = encoder_paths(models_dir, voice_version(model))
+        if not (hubert.exists() and rmvpe.exists()):
+            from engine.voice.rvc.export import ensure_encoders_onnx
+
+            hubert, rmvpe = ensure_encoders_onnx(models_dir, voice_version(model))
+        voice = OnnxVoice(model, hubert, rmvpe, index, device=a.rvc_device)
+    else:
+        from engine.models import ensure_model
+        from engine.voice.rvc.voice import RvcVoice
+
+        if a.rvc_device == "dml":
+            raise ValueError("DirectML (dml) needs an imported .onnx voice: aip voice import")
+        voice = RvcVoice(
+            model,
+            hubert_path=ensure_model("rvc_hubert_base", models_dir, timeout_s=600),
+            rmvpe_path=ensure_model("rvc_rmvpe", models_dir, timeout_s=600),
+            index_path=index,
+            device=a.rvc_device,
+        )
+    from engine.voice.rvc.npdsp import VoiceParams
+
     params = VoiceParams(pitch_shift=a.pitch_shift, index_rate=a.index_rate, protect=a.protect)
     cfg = StreamConfig(
         block_ms=a.rvc_block_ms, context_ms=a.rvc_context_ms, crossfade_ms=a.rvc_crossfade_ms

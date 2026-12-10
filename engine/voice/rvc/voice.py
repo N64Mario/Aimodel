@@ -12,6 +12,7 @@ keeps unvoiced sounds (s, t, breaths) closer to the input -> synthesizer with pi
 from __future__ import annotations
 
 import logging
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,25 +24,11 @@ import torch.nn.functional as F
 
 from engine.voice.rvc.ckpt import load_weights
 from engine.voice.rvc.hubert import HubertEncoder, load_hubert
-from engine.voice.rvc.pitch import Rmvpe, coarse_pitch
+from engine.voice.rvc.npdsp import FRAME_16K, VoiceParams, coarse_pitch, index_blend
+from engine.voice.rvc.pitch import Rmvpe
 
 F32 = npt.NDArray[np.float32]
 log = logging.getLogger(__name__)
-
-FRAME_16K = 160
-"""Synthesizer frame: 10 ms at 16 kHz."""
-
-
-@dataclass
-class VoiceParams:
-    pitch_shift: float = 0.0
-    """Semitones, e.g. +12 for a male voice into a female model."""
-    index_rate: float = 0.5
-    """0 = ignore the .index, 1 = fully replace features with the nearest training features."""
-    protect: float = 0.33
-    """0.5 = off; lower keeps more of the input on unvoiced sounds (less robotic s/t/breaths)."""
-    f0_threshold: float = 0.03
-    """RMVPE voicing threshold."""
 
 
 def pick_device(name: str = "auto") -> torch.device:
@@ -65,17 +52,9 @@ class RvcVoice:
         dtype = torch.float16 if self.half else torch.float32
         self.dtype = dtype
 
-        cpt = load_weights(model_path)
-        self.version: str = str(cpt.get("version", "v1"))
-        self.has_f0 = bool(cpt.get("f0", 1))
-        config: list[Any] = list(cpt["config"])
-        config[-3] = cpt["weight"]["emb_g.weight"].shape[0]  # number of speakers
-        self.sample_rate = int(config[-1])
-        self.net_g = _build_synth(self.version, self.has_f0, config, self.half)
-        missing, unexpected = self.net_g.load_state_dict(cpt["weight"], strict=False)
-        if unexpected or [k for k in missing if not k.startswith("enc_q.")]:
-            raise ValueError(f"{model_path}: weights don't fit ({missing[:3]}, {unexpected[:3]})")
-        self.net_g = self.net_g.eval().to(self.device, dtype)
+        net, info = load_synth(model_path, self.half)
+        self.version, self.has_f0, self.sample_rate = info.version, info.has_f0, info.sample_rate
+        self.net_g = net.to(self.device, dtype)
         self.upp = self.sample_rate // 100
         """Output samples per 10 ms frame."""
 
@@ -104,13 +83,8 @@ class RvcVoice:
     def _retrieve(self, feats: torch.Tensor, rate: float) -> torch.Tensor:
         if self.index is None or self.index_vectors is None or rate <= 0:
             return feats
-        x = feats[0].float().cpu().numpy()
-        score, ix = self.index.search(x, k=8)
-        w = np.square(1.0 / np.maximum(score, 1e-12))
-        w /= w.sum(axis=1, keepdims=True)
-        near = np.sum(self.index_vectors[ix] * w[:, :, None], axis=1)
-        near_t = torch.from_numpy(near.astype(np.float32)).to(feats.device, feats.dtype)
-        return near_t.unsqueeze(0) * rate + feats * (1.0 - rate)
+        mixed = index_blend(feats[0].float().cpu().numpy(), self.index, self.index_vectors, rate)
+        return torch.from_numpy(mixed).to(feats.device, feats.dtype).unsqueeze(0)
 
     @torch.no_grad()
     def convert_segment(
@@ -177,6 +151,45 @@ class RvcVoice:
         else:
             o = net.dec(z * x_mask, g=g)
         return o[0, 0].float().cpu().numpy()
+
+
+@dataclass
+class SynthInfo:
+    version: str
+    """"v1" (256-dim features, HuBERT layer 9) or "v2" (768-dim, layer 12)."""
+    has_f0: bool
+    sample_rate: int
+
+    @property
+    def feat_dim(self) -> int:
+        return 768 if self.version == "v2" else 256
+
+
+def load_synth(model_path: Path, half: bool = False) -> tuple[torch.nn.Module, SynthInfo]:
+    """The synthesizer of an RVC ``.pth`` voice file (eval mode, on the CPU)."""
+    cpt = load_weights(model_path)
+    version = str(cpt.get("version", "v1"))
+    has_f0 = bool(cpt.get("f0", 1))
+    config: list[Any] = list(cpt["config"])
+    config[-3] = cpt["weight"]["emb_g.weight"].shape[0]  # number of speakers
+    net = _build_synth(version, has_f0, config, half)
+    missing, unexpected = net.load_state_dict(cpt["weight"], strict=False)
+    if unexpected or [k for k in missing if not k.startswith("enc_q.")]:
+        raise ValueError(f"{model_path}: weights don't fit ({missing[:3]}, {unexpected[:3]})")
+    _bake_weight_norm(net)
+    return net.eval(), SynthInfo(version, has_f0, int(config[-1]))
+
+
+def _bake_weight_norm(net: torch.nn.Module) -> None:
+    """Turn training-time weight norm (``weight = g * v / |v|``) into plain fixed weights.
+
+    Same output, fewer steps per call, and DirectML needs fixed transposed-conv weights.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for m in net.modules():
+            if hasattr(m, "weight_g") and hasattr(m, "weight_v"):
+                torch.nn.utils.remove_weight_norm(m)
 
 
 def _build_synth(version: str, has_f0: bool, config: list[Any], half: bool) -> torch.nn.Module:

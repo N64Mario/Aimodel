@@ -74,9 +74,11 @@ class AudioConfig(_Section):
     output_gain_db: float = Field(0.0, ge=-30.0, le=30.0)
     # --- voice model (RVC). No model = the chain only gates the mic.
     voice_model: Path | None = None
-    """RVC voice file (.pth). Relative names are looked up in the "My Voices" folder."""
+    """Voice file: ``.onnx`` from ``aip voice import`` (fast, no PyTorch) or an RVC ``.pth``.
+    Relative names are looked up in the "My Voices" folder."""
     voice_index: Path | None = None
-    """Optional .index file for that voice (sharper accent/timbre match)."""
+    """Optional .index file for that voice (sharper accent/timbre match). Default: the
+    ``.index`` with the same name next to the voice file, if there is one."""
     pitch_shift: float = Field(0.0, ge=-24.0, le=24.0)
     """Semitones: +12 = one octave up (e.g. male speaker -> female voice)."""
     index_rate: float = Field(0.5, ge=0.0, le=1.0)
@@ -87,8 +89,8 @@ class AudioConfig(_Section):
     rvc_context_ms: int = Field(800, ge=0, le=3000)
     """Audio before the block the model also hears (better words, more GPU work)."""
     rvc_crossfade_ms: int = Field(40, ge=10, le=200)
-    rvc_device: str = "auto"
-    """auto | cuda | cpu"""
+    rvc_device: Literal["auto", "cuda", "dml", "cpu"] = "auto"
+    """auto = NVIDIA (cuda), else any DirectX 12 GPU (dml, .onnx voices only), else cpu."""
 
     @model_validator(mode="after")
     def _rvc_sizes(self) -> Self:

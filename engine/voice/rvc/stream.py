@@ -26,7 +26,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.signal import resample_poly
 
-from engine.voice.rvc.voice import FRAME_16K, VoiceParams
+from engine.voice.rvc.npdsp import FRAME_16K, VoiceParams
 
 F32 = npt.NDArray[np.float32]
 log = logging.getLogger(__name__)

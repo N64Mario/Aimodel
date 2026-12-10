@@ -361,6 +361,46 @@ def cmd_voice_process(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_voice_import(args: argparse.Namespace) -> int:
+    """RVC ``.pth`` (+ ``.index``) -> My Voices: ``NAME.onnx`` + ``NAME.index`` + ``NAME.json``."""
+    import datetime as dt
+    import json
+    import shutil
+
+    from engine.voice.rvc.export import ensure_encoders_onnx, export_voice
+
+    s = _load(args)
+    src = Path(args.pth)
+    if not src.exists():
+        print(f"not found: {src}", file=sys.stderr)
+        return 1
+    name = args.name or src.stem
+    voices = s.paths.voices
+    voices.mkdir(parents=True, exist_ok=True)
+    out = voices / f"{name}.onnx"
+    if out.exists() and not args.replace:
+        print(f"{out} already exists (use --replace)", file=sys.stderr)
+        return 1
+    print(f"converting {src.name} (about a minute)...")
+    info = export_voice(src, out)
+    index = None
+    if args.index:
+        index = voices / f"{name}.index"
+        shutil.copyfile(args.index, index)
+    meta = {
+        "name": name, "version": info.version, "f0": info.has_f0,
+        "sample_rate": info.sample_rate, "source": src.name,
+        "index": None if index is None else index.name,
+        "imported": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+    }  # fmt: skip
+    out.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    print("preparing the shared speech + pitch models (first time only)...")
+    ensure_encoders_onnx(s.paths.models, info.version)
+    print(f"voice '{name}' ready: {out}")
+    print(f"use it: aip voice run --model {name}.onnx")
+    return 0
+
+
 def cmd_voice_run(args: argparse.Namespace) -> int:
     import logging
 
@@ -446,7 +486,7 @@ def _add_voice_dsp_args(p: argparse.ArgumentParser) -> None:
     v.add_argument("--protect", type=float, help="0-0.5, keep breaths/s/t natural (0.5 = off)")
     v.add_argument("--rvc-block-ms", type=int, help="block the model converts (default 160)")
     v.add_argument("--context-ms", type=int, help="audio before the block the model hears")
-    v.add_argument("--device", help="auto | cuda | cpu")
+    v.add_argument("--device", choices=["auto", "cuda", "dml", "cpu"], help="where the voice runs")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -528,6 +568,12 @@ def build_parser() -> argparse.ArgumentParser:
     vp.add_argument("--seconds", type=float, help="only the first N seconds")
     _add_voice_dsp_args(vp)
     vp.set_defaults(func=cmd_voice_process)
+    vi = vo_sub.add_parser("import", help="add an RVC .pth voice to My Voices (as fast .onnx)")
+    vi.add_argument("pth", help="RVC voice file (.pth)")
+    vi.add_argument("--index", help="the voice's .index file (recommended)")
+    vi.add_argument("--name", help="name in My Voices (default: the file name)")
+    vi.add_argument("--replace", action="store_true", help="overwrite a voice with that name")
+    vi.set_defaults(func=cmd_voice_import)
     vr = vo_sub.add_parser("run", help="live: mic (or file) -> voice chain -> virtual mic")
     vr.add_argument("--file", help="play this file instead of the mic")
     vr.add_argument("--loop", action="store_true", help="loop the --file")
