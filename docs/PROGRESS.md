@@ -342,6 +342,8 @@ Last updated: 2026-10-22
   (git-ignored). Checked it is byte-identical to the `tools/` copy (cmp), then deleted the
   duplicate in `tools/`, so the working tree is clean. Still needed before training: written
   consent from the speaker. Next: RVC step 3 + RunPod training job.
+- 2026-12-10 (Claude 2, task #43): Ch Truth: "OK". Acknowledgement only; not taken as the
+  speaker's written consent. Nothing changed. Asked whether to start building RVC step 3.
 
 ## Waiting on the owner before Phase 2
 
