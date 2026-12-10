@@ -22,9 +22,9 @@ pytest.importorskip("scipy")
 
 from engine.voice.rvc.ckpt import load_legacy_checkpoint  # noqa: E402
 from engine.voice.rvc.hubert import HOP_16K, _fairseq_to_ours, frames_for  # noqa: E402
+from engine.voice.rvc.npdsp import FRAME_16K, VoiceParams  # noqa: E402
 from engine.voice.rvc.pitch import coarse_pitch, mel_filterbank  # noqa: E402
 from engine.voice.rvc.stream import RvcStream, StreamConfig  # noqa: E402
-from engine.voice.rvc.voice import FRAME_16K, VoiceParams  # noqa: E402
 
 SR = 48000
 F32 = np.ndarray
@@ -208,3 +208,106 @@ def test_hubert_conv_features_work_in_low_precision() -> None:
     low = net.to(torch.bfloat16)(x.to(torch.bfloat16))  # bf16: low precision that CPUs support
     assert low.dtype == torch.bfloat16
     torch.testing.assert_close(low.float(), ref, atol=0.1, rtol=0.1)
+
+
+# --- ONNX voice path ------------------------------------------------------------------------
+
+
+def test_numpy_log_mel_matches_torch_stft() -> None:
+    from engine.voice.rvc.npdsp import LogMel
+
+    rng = np.random.default_rng(0)
+    audio = (rng.standard_normal(16000 + 37) * 0.1).astype(np.float32)
+    window = torch.hann_window(1024)
+    spec = torch.stft(torch.from_numpy(audio), 1024, hop_length=160, win_length=1024,
+                      window=window, center=True, return_complex=True).abs()  # fmt: skip
+    ref = torch.log(torch.clamp(torch.from_numpy(mel_filterbank()) @ spec, min=1e-5)).numpy()
+    got = LogMel()(audio)
+    assert got.shape == ref.shape == (128, len(audio) // 160 + 1)
+    np.testing.assert_allclose(got, ref, atol=2e-3)
+
+
+def test_dml_fix_removes_only_noop_attributes() -> None:
+    onnx = pytest.importorskip("onnx")
+    from onnx import helper as h
+
+    from engine.voice.rvc.export import make_dml_friendly
+
+    nodes = [
+        h.make_node("Reshape", ["x", "s"], ["r"], allowzero=1),
+        h.make_node("ConvTranspose", ["r", "w"], ["c"], output_padding=[0], strides=[2]),
+        h.make_node("ConvTranspose", ["c", "w"], ["d"], output_padding=[1], strides=[2]),
+    ]
+    g = h.make_graph(nodes, "g", [], [])
+    proto = h.make_model(g)
+    assert make_dml_friendly(proto) == 2
+    attrs = [{a.name for a in n.attribute} for n in proto.graph.node]
+    assert attrs == [set(), {"strides"}, {"output_padding", "strides"}]  # real padding kept
+    assert isinstance(proto, onnx.ModelProto)
+
+
+def test_weight_norm_is_baked_without_changing_the_output() -> None:
+    from engine.voice.rvc.voice import _bake_weight_norm
+
+    torch.manual_seed(0)
+    conv = torch.nn.utils.weight_norm(torch.nn.ConvTranspose1d(8, 4, 4, 2, 1))
+    net = torch.nn.Sequential(conv)
+    x = torch.randn(1, 8, 10)
+    before = net(x)
+    _bake_weight_norm(net)
+    assert not hasattr(net[0], "weight_g")
+    torch.testing.assert_close(net(x), before)
+
+
+def test_unknown_onnx_device_is_refused() -> None:
+    pytest.importorskip("onnxruntime")
+    from engine.voice.rvc.onnx_voice import pick_providers
+
+    assert pick_providers("cpu") == ["CPUExecutionProvider"]
+    assert pick_providers("auto")[-1] == "CPUExecutionProvider"
+    with pytest.raises(ValueError):
+        pick_providers("tpu")
+
+
+def test_voice_index_defaults_to_the_file_next_to_the_voice(tmp_path: Path) -> None:
+    from engine.voice.setup import voice_index_for
+
+    model = tmp_path / "owner.onnx"
+    a = AudioConfig(voice_model=Path("owner.onnx"))
+    assert voice_index_for(a, model, tmp_path) is None
+    (tmp_path / "owner.index").write_bytes(b"")
+    assert voice_index_for(a, model, tmp_path) == tmp_path / "owner.index"
+    b = AudioConfig(voice_model=Path("owner.onnx"), voice_index=Path("other.index"))
+    assert voice_index_for(b, model, tmp_path) == tmp_path / "other.index"
+
+
+@pytest.mark.slow
+def test_exported_voice_takes_any_length(tmp_path: Path) -> None:
+    """Tiny random voice -> ONNX; window length and returned part may change every call."""
+    ort = pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnxscript")
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    from rvc_dummy_voice import make
+
+    from engine.voice.rvc.export import export_voice
+
+    pth, onnx_path = tmp_path / "tiny.pth", tmp_path / "tiny.onnx"
+    make(pth, tiny=True)
+    info = export_voice(pth, onnx_path)
+    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    meta = sess.get_modelmeta().custom_metadata_map
+    assert (meta["format"], meta["version"], meta["sample_rate"]) == ("aip-rvc-1", "v2", "48000")
+    rng = np.random.default_rng(0)
+    for p, keep in ((40, 16), (96, 21), (150, 150)):
+        feed = {
+            "feats": rng.standard_normal((1, p, info.feat_dim)).astype(np.float32),
+            "lengths": np.array([p]),
+            "pitch": rng.integers(1, 255, (1, p)),
+            "pitchf": (rng.random((1, p)) * 200 + 80).astype(np.float32),
+            "skip": np.array(p - keep),
+        }
+        out = sess.run(None, feed)[0]
+        assert out.shape == (1, 1, keep * 480)
+        assert np.isfinite(out).all()

@@ -18,7 +18,8 @@ dependencies = [
 # mediapipe pulls in opencv-contrib-python (Apache-2.0); adding opencv-python too would conflict.
 tracking = ["mediapipe>=0.10.14"]
 # RVC voice model: torch (+ scipy for resampling, faiss for the optional .index search).
-voice = ["sounddevice>=0.5", "onnxruntime-gpu>=1.19", "torch>=2.7", "scipy>=1.13", "faiss-cpu>=1.8"]
+voice = ["sounddevice>=0.5", "onnxruntime-gpu>=1.19", "torch>=2.7", "scipy>=1.13", "faiss-cpu>=1.8",
+         "onnx>=1.17", "onnxscript>=0.2"]
 app = ["PySide6>=6.7", "keyring>=25"]
 avatar = ["torch>=2.7", "torchvision>=0.22", "scipy>=1.13"]
 worker = ["aiortc>=1.9"]
@@ -73,7 +74,7 @@ ignore_missing_imports = true
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "sounddevice"]
+module = ["scipy.*", "sounddevice", "onnxruntime", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.uv.sources]
@@ -88,5 +89,6 @@ explicit = true
 [[tool.mypy.overrides]]
 # These wrap untyped third-party networks / MediaPipe results.
 module = ["engine.avatar.liveportrait.network", "engine.avatar.character", "engine.voice.rvc.hubert",
-          "engine.voice.rvc.pitch", "engine.voice.rvc.voice"]
+          "engine.voice.rvc.pitch", "engine.voice.rvc.voice", "engine.voice.rvc.npdsp",
+          "engine.voice.rvc.onnx_voice"]
 warn_return_any = false
