@@ -1,0 +1,9 @@
+.git
+.venv
+data
+third_party
+samples
+**/__pycache__
+*.onnx
+*.pth
+*.index

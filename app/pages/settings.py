@@ -14,8 +14,10 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -155,6 +157,8 @@ class SettingsPage(QWidget):
         ))  # fmt: skip
         grid.addWidget(files, 1, 1)
 
+        grid.addWidget(self._cloud_card(), 2, 0, 1, 2)
+
         about = Card("About")
         about.body.addWidget(QLabel(f"AI Presenter {app_version()}  ·  Qt {qVersion()}"))
         tp = muted(THIRD_PARTY)
@@ -168,6 +172,7 @@ class SettingsPage(QWidget):
         ctl.settingsChanged.connect(lambda _p: self.refresh())
         self.refresh()
         self.gpu_label.setText(sysinfo.gpu_summary())
+        self._show_key()
 
     def refresh(self) -> None:
         s = self.ctl.settings
@@ -184,12 +189,123 @@ class SettingsPage(QWidget):
             self.delay.addItem(f"Custom ({s.audio.rvc_block_ms} ms blocks)", cur)
             i = self.delay.count() - 1
         self.delay.setCurrentIndex(i)
+        self.max_minutes.setValue(s.cloud.max_session_minutes)
+        if self.gpu.count() == 0:
+            self.gpu.addItem(s.cloud.gpu or 'Press "Check prices"', s.cloud.gpu)
         for box, on in ((self.ai_label, s.output.ai_label),
                         (self.lip_sync, s.avatar.lip_sync != "off"),
                         (self.vcam_on, s.output.virtual_camera)):  # fmt: skip
             box.blockSignals(True)
             box.setChecked(on)
             box.blockSignals(False)
+
+    # --- cloud --------------------------------------------------------------------------------
+
+    def _cloud_card(self) -> Card:
+        card = Card("Cloud GPU (Runpod)")
+        card.body.addWidget(muted(
+            "No strong graphics card? Rent one by the minute: pick \"Cloud GPU\" in the Studio. "
+            "You pay Runpod directly (about $0.70 an hour for an RTX 4090). The app always "
+            "stops the GPU when you press Stop or close the app, and by itself at the time "
+            "limit below."
+        ))  # fmt: skip
+        self.key_state = QLabel("")
+        card.body.addWidget(self.key_state)
+        row = QHBoxLayout()
+        self.key_edit = QLineEdit()
+        self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key_edit.setPlaceholderText("Paste your Runpod API key here")
+        save = QPushButton("Save key")
+        save.clicked.connect(self._save_key)
+        remove = QPushButton("Remove key")
+        remove.clicked.connect(self._remove_key)
+        row.addWidget(self.key_edit, 1)
+        row.addWidget(save)
+        row.addWidget(remove)
+        card.body.addLayout(row)
+        card.body.addWidget(muted(
+            "Get a key on runpod.io → Settings → API Keys. It is kept in the Windows "
+            "credential store, never in files or logs."
+        ))  # fmt: skip
+        form = QFormLayout()
+        gpu_row = QHBoxLayout()
+        self.gpu = QComboBox()
+        self.gpu.activated.connect(lambda i: self.ctl.change({"cloud.gpu": self.gpu.itemData(i)}))
+        self.check_prices = QPushButton("Check prices")
+        self.check_prices.clicked.connect(self._load_plans)
+        gpu_row.addWidget(self.gpu, 1)
+        gpu_row.addWidget(self.check_prices)
+        form.addRow("Graphics card", gpu_row)
+        self.max_minutes = QSpinBox()
+        self.max_minutes.setRange(10, 240)
+        self.max_minutes.setSingleStep(5)
+        self.max_minutes.setSuffix(" min")
+        self.max_minutes.setMaximumWidth(120)
+        self.max_minutes.editingFinished.connect(
+            lambda: self.ctl.change({"cloud.max_session_minutes": self.max_minutes.value()})
+        )
+        form.addRow("Stop by itself after", self.max_minutes)
+        card.body.addLayout(form)
+        self.plans_note = muted("")
+        card.body.addWidget(self.plans_note)
+        self.ctl.cloud.plansReady.connect(self._plans_ready)
+        return card
+
+    def _save_key(self) -> None:
+        from cloud.keys import set_runpod_key
+
+        key = self.key_edit.text().strip()
+        self.key_edit.clear()
+        if not key:
+            self.ctl.message.emit("warning", "Paste the key in the box first.")
+            return
+        try:
+            set_runpod_key(key)
+        except Exception as e:
+            self.ctl.message.emit("error", f"Could not save the key: {type(e).__name__}")
+            return
+        self.ctl.message.emit("info", "Runpod key saved.")
+        self._show_key()
+        self._load_plans()
+
+    def _remove_key(self) -> None:
+        from cloud.keys import delete_runpod_key
+
+        delete_runpod_key()
+        self._show_key()
+        self.ctl.message.emit("info", "Runpod key removed from this PC.")
+
+    def _show_key(self) -> None:
+        from cloud.keys import get_runpod_key, masked
+
+        key = get_runpod_key()
+        self.key_state.setText(f"Runpod key: {masked(key)}")
+        self.check_prices.setEnabled(bool(key))
+
+    def _load_plans(self) -> None:
+        self.plans_note.setText("Checking prices…")
+        self.check_prices.setEnabled(False)
+        self.ctl.cloud.load_plans()
+
+    def _plans_ready(self, plans: list[Any], error: str) -> None:
+        self.check_prices.setEnabled(True)
+        if error:
+            self.plans_note.setText(error)
+            return
+        cur = self.ctl.settings.cloud.gpu
+        self.gpu.clear()
+        for pl in plans:
+            state = "" if pl.available else "  ·  sold out now"
+            self.gpu.addItem(f"{pl.name}  ·  {pl.vram_gb} GB  ·  ${pl.price_hr:.2f}/hour{state}",
+                             pl.id)  # fmt: skip
+        i = self.gpu.findData(cur)
+        self.gpu.setCurrentIndex(max(i, 0))
+        if plans and (cur is None or i < 0):
+            self.ctl.change({"cloud.gpu": self.gpu.itemData(max(i, 0))})
+        self.plans_note.setText(
+            "Prices from Runpod just now. If your card is sold out, the next one is used."
+            if plans else "Runpod has none of the suitable cards right now. Try later."
+        )  # fmt: skip
 
     def _delay_picked(self, i: int) -> None:
         b, c = (int(n) for n in self.delay.itemData(i).split(","))

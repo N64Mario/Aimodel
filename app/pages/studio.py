@@ -40,7 +40,10 @@ class StudioPage(QWidget):
         self.chip_voice = StatusChip("Voice")
         self.chip_vcam = StatusChip("Virtual camera")
         self.chip_vmic = StatusChip("Virtual mic")
-        for c in (self.chip_video, self.chip_voice, self.chip_vcam, self.chip_vmic):
+        self.chip_cloud = StatusChip("Cloud GPU")
+        self.chip_cloud.setVisible(False)
+        for c in (self.chip_video, self.chip_voice, self.chip_vcam, self.chip_vmic,
+                  self.chip_cloud):  # fmt: skip
             chips.addWidget(c)
         chips.addStretch(1)
         left.addLayout(chips)
@@ -56,6 +59,18 @@ class StudioPage(QWidget):
         self.go.setCursor(Qt.CursorShape.PointingHandCursor)
         self.go.clicked.connect(self._toggle_live)
         side.addWidget(self.go)
+
+        where = Card("Run on")
+        self.run_on = QComboBox()
+        self.run_on.addItem("This PC", False)
+        self.run_on.addItem("Cloud GPU (paid by the minute)", True)
+        self.run_on.activated.connect(
+            lambda i: self.ctl.change({"cloud.enabled": bool(self.run_on.itemData(i))})
+        )
+        where.body.addWidget(self.run_on)
+        self.cloud_note = muted("")
+        where.body.addWidget(self.cloud_note)
+        side.addWidget(where)
 
         what = Card("What to send")
         self.video_on = Toggle("Video (character)")
@@ -110,6 +125,8 @@ class StudioPage(QWidget):
         ctl.video.stats.connect(self._video_stats)
         ctl.audio.stats.connect(self._audio_stats)
         ctl.audio.level.connect(self.meter.set_level)
+        ctl.cloud.stateChanged.connect(self._cloud_state)
+        ctl.cloud.tick.connect(self._cloud_tick)
         self._vstats: dict[str, Any] = {}
         self._astats: dict[str, Any] = {}
         self.refresh()
@@ -134,6 +151,12 @@ class StudioPage(QWidget):
         vidx = self.voice.findData(vm.name) if vm else 0
         self.voice.setCurrentIndex(max(vidx, 0))
         self.meter.threshold_db = s.audio.gate_open_db if s.audio.gate else None
+        self.run_on.setCurrentIndex(1 if s.cloud.enabled else 0)
+        if not self.ctl.live:
+            self._note(
+                f"Stops by itself after {s.cloud.max_session_minutes} min. "
+                "Key and card: Settings → Cloud." if s.cloud.enabled else ""
+            )  # fmt: skip
         self.label_note.setText(
             "An \"AI-generated\" tag is shown on the video (Settings)." if s.output.ai_label
             else "The \"AI-generated\" tag is off (Settings)."
@@ -159,6 +182,13 @@ class StudioPage(QWidget):
             self.ctl.go_live()
 
     def _live_changed(self, live: bool) -> None:
+        self.run_on.setEnabled(not live)
+        if live and self.ctl.on_cloud:
+            self.chip_cloud.setVisible(True)
+            self.chip_cloud.set("starting", "renting…")
+            self.preview.set_message(
+                "Renting a cloud GPU… (the first start can take a few minutes)"
+            )
         self.go.setText("Stop" if live else "Go live")
         self.go.setProperty("live", "true" if live else "false")
         self.go.style().unpolish(self.go)
@@ -196,6 +226,33 @@ class StudioPage(QWidget):
             elif state == "stopped":
                 self.mic_note.setText("Shows your voice level when live.")
 
+    # --- cloud ------------------------------------------------------------------------------------
+
+    def _note(self, text: str) -> None:
+        self.cloud_note.setText(text)
+        self.cloud_note.setVisible(bool(text))
+
+    def _cloud_state(self, state: str, data: dict[str, Any]) -> None:
+        self.chip_cloud.setVisible(True)
+        text = {"creating": ("starting", "renting…"), "booting": ("starting", "starting up…"),
+                "connected": ("running", "connected"), "warning": ("running", "stopping soon"),
+                "lost": ("error", "connection lost"), "stopping": ("starting", "stopping…"),
+                "ended": ("off", "stopped"), "failed": ("error", "problem")}  # fmt: skip
+        st, label = text.get(state, ("off", state))
+        self.chip_cloud.set(st, label, str(data.get("reason", "")))
+        if state == "booting":
+            gpu = str(data.get("gpu", "")).replace("NVIDIA ", "").replace("GeForce ", "")
+            self.preview.set_message(f"Starting the {gpu} in the cloud… (a few minutes)")
+            self._note(f"{gpu}: ${float(data.get('cost_hr', 0)):.2f}/hour")
+        elif state in ("ended", "failed"):
+            cost = float(data.get("cost", 0.0))
+            self._note(f"Last session cost about ${cost:.2f}.")
+
+    def _cloud_tick(self, cost: float, left_s: float) -> None:
+        if left_s >= 0:
+            self.chip_cloud.setToolTip(f"${cost:.2f} so far · {left_s / 60:.0f} min left")
+            self._note(f"${cost:.2f} so far  ·  stops in {left_s / 60:.0f} min")
+
     def _video_stats(self, st: dict[str, Any]) -> None:
         self._vstats = st
         vcam = st.get("vcam", "off")
@@ -222,6 +279,8 @@ class StudioPage(QWidget):
             delay = v["latency_p50"]
             delay_text = f"{delay / 1000:.1f} s" if delay >= 1000 else f"{delay:.0f} ms"
             parts = [f"Video {v['fps']:.0f} fps", f"delay {delay_text}"]
+            if v.get("device") == "cloud" and v.get("cloud_ms"):
+                parts.append(f"cloud round trip {v['cloud_ms']:.0f} ms")
             if v.get("device") == "cpu" and s.avatar.renderer == "liveportrait":
                 parts.append("character on the processor: too slow, needs an NVIDIA RTX card")
             if s.tracking.face and v.get("face_pct", 100) < 50:

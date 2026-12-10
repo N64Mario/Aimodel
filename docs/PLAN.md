@@ -78,7 +78,8 @@ Legend: ✅ OK · ⚠️ OK with conditions · ❌ blocks commercial use, must a
 | OBS Virtual Camera | GPL-2.0 (separate program) | ⚠️ | OK to *use* as a separately installed program; don't bundle or link. |
 | VB-Audio Virtual Cable | Donationware; commercial bundling needs a license | ⚠️ | The user installs it, or we buy a license from VB-Audio. |
 | PySide6 / Qt | LGPL-3.0 | ⚠️ | Dynamic linking, relinkable build, LGPL notice in the app. |
-| aiortc | BSD-3 | ✅ | — |
+| aiortc | BSD-3 | ✅ | Not used: Runpod pods have no UDP, so cloud mode uses a WebSocket (docs/CLOUD.md). |
+| websockets (cloud link) | BSD-3 | ✅ | — |
 | LiveKit (alternative) | Apache-2.0 | ✅ | — |
 | FastAPI / Uvicorn | MIT / BSD | ✅ | — |
 | PostgreSQL | PostgreSQL License | ✅ | — |

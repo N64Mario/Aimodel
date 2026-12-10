@@ -1,0 +1,235 @@
+"""Cloud link (Phase 6): real worker server on localhost + real client link, no pod."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import socket
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+pytest.importorskip("websockets")
+pytest.importorskip("cv2")
+
+from engine.cloud import protocol as p
+from engine.cloud.link import CloudLink
+from engine.cloud.remote import RemoteRenderer, RemoteVoice
+from engine.io.frames import Frame
+from engine.tracking.types import TrackingResult
+from worker.server import WorkerServer, apply_files, serve_forever
+from worker.watchdog import Watchdog
+
+TOKEN = "test-token-123"
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+@pytest.fixture
+def worker(tmp_path: Path) -> Iterator[tuple[str, WorkerServer]]:
+    port = _free_port()
+    server = WorkerServer(TOKEN, tmp_path / "pod")
+    loop = asyncio.new_event_loop()
+    task: list[Any] = []
+
+    def run() -> None:
+        asyncio.set_event_loop(loop)
+        task.append(loop.create_task(serve_forever(server, "127.0.0.1", port)))
+        with contextlib.suppress(asyncio.CancelledError):
+            loop.run_until_complete(task[0])
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    for _ in range(100):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                break
+        time.sleep(0.05)
+    yield f"ws://127.0.0.1:{port}", server
+    loop.call_soon_threadsafe(task[0].cancel)
+    t.join(timeout=5)
+
+
+def _settings(tmp_path: Path) -> dict[str, Any]:
+    from common.config import Settings
+
+    s = Settings(
+        data_dir=tmp_path / "app",
+        tracking={"face": False, "pose": False, "hands": False},
+        audio={"gate": False},
+    )
+    return s.model_dump(mode="json")
+
+
+def _wait(cond: Any, timeout: float = 20) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def _frame(i: int) -> Frame:
+    img = np.zeros((360, 640, 3), np.uint8)
+    img[:, : 10 * (i + 1)] = 200
+    return Frame(img, i, time.perf_counter_ns() / 1e6)
+
+
+def test_protocol_round_trips() -> None:
+    m = p.pack(p.VIDEO, 7, 123.5, b"abc")
+    assert p.unpack(m)[:3] == (p.VIDEO, 7, 123.5) and bytes(p.unpack(m)[3]) == b"abc"
+    key, data = p.unpack_file(p.unpack(p.pack_file("voice", b"\x00\x01"))[3])
+    assert (key, data) == ("voice", b"\x00\x01")
+    x = np.linspace(-1, 1, 960, dtype=np.float32)
+    assert np.allclose(p.pcm16_decode(p.pcm16_encode(x)), x, atol=1e-4)
+    big = np.zeros((1080, 1920, 3), np.uint8)
+    assert p.fit_long_side(big, 640).shape == (360, 640, 3)
+
+
+def test_video_round_trip_through_the_worker(worker: Any, tmp_path: Path) -> None:
+    url, _ = worker
+    r = RemoteRenderer(url, TOKEN, _settings(tmp_path), (640, 360))
+    try:
+        track = TrackingResult(t_ms=0, frame_index=0, width=640, height=360)
+        first = r.render(_frame(0), track)
+        assert first.shape == (360, 640, 3)  # placeholder while connecting
+        assert _wait(lambda: r.link.ready), r.link.error
+        got = 0
+        for i in range(40):
+            r.render(_frame(i), track)
+            time.sleep(0.03)
+            got = r.frames_back
+        assert _wait(lambda: r.frames_back > 0)
+        out = r.render(_frame(41), track)
+        assert out.shape[2] == 3 and out.mean() > 0  # a real picture came back
+        assert got > 5
+        p50, _p95 = r.latency_ms()
+        assert 0 < p50 < 2000
+    finally:
+        r.close()
+
+
+def test_voice_round_trip_is_steady(worker: Any, tmp_path: Path) -> None:
+    url, _ = worker
+    v = RemoteVoice(url, TOKEN, _settings(tmp_path), prefill=2)
+    try:
+        assert _wait(lambda: v.link.ready), v.link.error
+        tone = (0.3 * np.sin(np.arange(960) / 10)).astype(np.float32)
+        outs = []
+        for _ in range(100):
+            outs.append(v.process(tone))
+            time.sleep(0.02)  # real-time pace: 20 ms blocks
+        assert all(o.shape == tone.shape for o in outs)
+        assert max(float(np.abs(o).max()) for o in outs) > 0.1  # the voice came back
+        v.update(voice={"pitch_shift": 3})  # forwarded, no crash
+    finally:
+        v.close()
+
+
+def test_wrong_token_is_refused(worker: Any, tmp_path: Path) -> None:
+    url, _ = worker
+    got: list[Any] = []
+    link = CloudLink(url, "wrong", "video", _settings(tmp_path),
+                     on_media=lambda *a: got.append(a))  # fmt: skip
+    link.start()
+    try:
+        assert _wait(lambda: link.state == "failed")
+        assert "token" in (link.error or "")
+    finally:
+        link.close()
+
+
+def test_files_are_uploaded_once_and_checked(worker: Any, tmp_path: Path) -> None:
+    url, server = worker
+    pic = tmp_path / "me.png"
+    import cv2
+
+    cv2.imwrite(str(pic), np.full((64, 64, 3), 128, np.uint8))
+    s = _settings(tmp_path)
+    for attempt in range(2):
+        link = CloudLink(url, TOKEN, "audio", s, on_media=lambda *a: None,
+                         files={"background": pic})  # fmt: skip
+        link.start()
+        try:
+            assert _wait(lambda link=link: link.ready), link.error  # type: ignore[misc]
+        finally:
+            link.close()
+        stored = list(server.uploads.iterdir())
+        assert len(stored) == 1 and stored[0].suffix == ".png", attempt
+
+
+def test_apply_files_points_settings_at_uploads() -> None:
+    out = apply_files({"avatar": {"renderer": "liveportrait"}},
+                      {"character": Path("/x/abc.png"), "voice": Path("/x/v.onnx")})  # fmt: skip
+    assert out["avatar"] == {"renderer": "liveportrait", "character_image": str(Path("/x/abc.png"))}
+    assert out["audio"]["voice_model"] == str(Path("/x/v.onnx"))
+
+
+def test_watchdog_rules() -> None:
+    now = [1000.0]
+    exited: list[bool] = []
+    w = Watchdog(deadline=2000.0, idle_s=60, first_connect_s=300, clock=lambda: now[0],
+                 exit_fn=lambda: exited.append(True))  # fmt: skip
+    now[0] = 1200
+    assert w.check() is None  # still waiting for the first connection
+    now[0] = 1301
+    assert w.check() == "the app never connected"
+    w.connected()
+    assert w.check() is None
+    now[0] = 1900
+    assert w.check() is None  # connected: never idle
+    w.disconnected()
+    now[0] = 1950
+    assert w.check() is None
+    now[0] = 1961
+    assert w.check() == "no app connected"
+    w.connected()
+    now[0] = 2000
+    assert w.check() == "session time limit reached"
+
+
+def test_engines_run_through_the_cloud(worker: Any, tmp_path: Path) -> None:
+    """The real VideoService in cloud mode: camera file -> worker -> preview, no local model."""
+    from common.config import Settings
+    from engine.service import protocol as sp
+    from engine.service.shm import SharedFrame
+    from engine.service.video import VideoService
+
+    url, _ = worker
+    clip = tmp_path / "clip.mp4"
+    import cv2
+
+    vw = cv2.VideoWriter(str(clip), cv2.VideoWriter_fourcc(*"mp4v"), 30, (320, 240))
+    for i in range(60):
+        vw.write(np.full((240, 320, 3), i * 4, np.uint8))
+    vw.release()
+    s = Settings(data_dir=tmp_path / "app", video={"source": "file", "file_path": clip},
+                 output={"virtual_camera": False},
+                 tracking={"face": False, "pose": False, "hands": False})  # fmt: skip
+    frame = SharedFrame.create(960, 960)
+    events: list[dict[str, Any]] = []
+    svc = VideoService(events.append, {"frame": frame.name})
+    try:
+        svc.handle({"cmd": sp.START, "settings": s.model_dump(mode="json"),
+                    "cloud": {"url": url, "token": TOKEN}})  # fmt: skip
+
+        def cloud_frames() -> bool:
+            st = [e for e in events if e.get("evt") == sp.EVT_STATS]
+            return bool(st) and st[-1].get("cloud_link") == "ready" and st[-1]["frames"] > 5
+
+        assert _wait(cloud_frames, 30), [e for e in events if e.get("evt") != sp.EVT_STATS][-5:]
+        stats = [e for e in events if e.get("evt") == sp.EVT_STATS][-1]
+        assert stats["device"] == "cloud"
+    finally:
+        svc.close()
+        frame.close()

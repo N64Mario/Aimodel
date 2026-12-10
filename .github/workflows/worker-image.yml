@@ -1,0 +1,35 @@
+name: Build cloud worker image
+
+# Builds worker/Dockerfile and pushes it to GitHub Container Registry. Run by hand.
+# The image stays private unless you change its visibility on GitHub; Runpod then needs a
+# registry login (Runpod → Settings → Container Registry Auth) — see docs/CLOUD.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: image tag
+        default: latest
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (torch + models are big)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: worker/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/aimodel-worker:${{ inputs.tag }}

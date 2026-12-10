@@ -10,7 +10,6 @@ needs a restart, which the GUI does by sending ``start`` again.
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import queue
 import threading
@@ -67,7 +66,9 @@ class AudioService:
         self._stop = threading.Event()
         self._idle = threading.Event()
         self._idle.set()
-        self._jobs: queue.Queue[tuple[Settings, threading.Event] | None] = queue.Queue()
+        self._jobs: queue.Queue[tuple[Settings, threading.Event, dict[str, str] | None] | None] = (
+            queue.Queue()
+        )
         # One long-lived thread does all sound-device work: on Windows, PortAudio (WASAPI/COM)
         # only works from the thread that first used it, so a new thread per start would fail
         # to open the device the second time.
@@ -77,6 +78,7 @@ class AudioService:
         self.core: Any = None
         self.io: Any = None
         self.chain: Any = None
+        self.remote: Any = None
         self._next_level = 0.0
         self._next_stats = 0.0
         self._t0 = 0.0
@@ -89,7 +91,7 @@ class AudioService:
         name = msg["cmd"]
         if name == p.START:
             self.stop()
-            self.start(Settings(**msg["settings"]))
+            self.start(Settings(**msg["settings"]), msg.get("cloud"))
         elif name == p.STOP:
             self.stop()
         elif name == p.UPDATE:
@@ -103,11 +105,11 @@ class AudioService:
         self.state = st
         self.send(p.state(st, detail))
 
-    def start(self, s: Settings) -> None:
+    def start(self, s: Settings, cloud: dict[str, str] | None = None) -> None:
         self._stop = threading.Event()
         self._idle.clear()
         self._set_state("starting", "Loading the voice…" if s.audio.voice_model else "Starting…")
-        self._jobs.put((s, self._stop))
+        self._jobs.put((s, self._stop, cloud))
 
     def stop(self) -> None:
         if self._idle.is_set():
@@ -129,27 +131,17 @@ class AudioService:
 
     def update(self, msg: p.Msg) -> None:
         """Apply live changes to the running chain (ignored when stopped)."""
-        from engine.voice.dsp import Gain, NoiseGate
-        from engine.voice.rvc.stream import RvcStream
+        from engine.voice.setup import apply_live_update
 
         with self._lock:
             chain = self.chain
-        if chain is None:
-            return
-        voice = msg.get("voice") or {}
-        for proc in chain.processors:
-            if isinstance(proc, RvcStream) and voice:
-                fields = {k: float(v) for k, v in voice.items()
-                          if k in ("pitch_shift", "index_rate", "protect")}  # fmt: skip
-                proc.params = dataclasses.replace(proc.params, **fields)
-            elif isinstance(proc, NoiseGate) and "gate_open_db" in msg:
-                proc.cfg = dataclasses.replace(proc.cfg, open_db=float(msg["gate_open_db"]))
-            elif isinstance(proc, Gain) and "output_gain_db" in msg:
-                proc.factor = float(10 ** (float(msg["output_gain_db"]) / 20))
+        if chain is not None:
+            apply_live_update(chain, {k: v for k, v in msg.items() if k != "cmd"})
 
     def tick(self) -> None:
         with self._lock:
             core, io, chain = self.core, self.io, self.chain
+        remote = self.remote
         if core is None or chain is None or self.state != "running":
             return
         t = now_ms()
@@ -179,6 +171,8 @@ class AudioService:
                     load=r.process_ms.p95 / block,
                     underruns=r.underruns,
                     level_db=r.input_level_db,
+                    cloud_ms=remote.rtt.summary().p50 if remote is not None else None,
+                    cloud_link=remote.link.state if remote is not None else None,
                     t=t,
                 )
             )
@@ -192,7 +186,7 @@ class AudioService:
 
     # --- worker thread --------------------------------------------------------------------
 
-    def _run(self, s: Settings, stop: threading.Event) -> None:
+    def _run(self, s: Settings, stop: threading.Event, cloud: dict[str, str] | None = None) -> None:
         import sounddevice as sd
 
         from engine.voice.devices import is_feedback_loop
@@ -211,6 +205,7 @@ class AudioService:
         io: Any = None
         file_in: Any = None
         worker: threading.Thread | None = None
+        remote: Any = None
         failed = False
         try:
             out_dev = _find(sd, a.output_device, "output", a.host_api)
@@ -225,13 +220,27 @@ class AudioService:
             elif a.file_path is None:
                 raise AudioSetupError("Pick a test sound file in Setup, or switch to the mic.")
             voice = None
-            if uses_voice_model(a):
-                key = voice_key(a, s.paths.voices)
-                if self._voice is None or self._voice[0] != key:
-                    self._voice = None  # free the old one first (GPU memory)
-                    self._voice = (key, load_voice(a, s.paths.models, s.paths.voices))
-                voice = self._voice[1]
-            chain = build_chain(a, s.paths.models, s.paths.voices, voice)
+            if cloud and uses_voice_model(a):
+                # the voice runs on the cloud GPU; gate and volume stay here
+                from engine.cloud.remote import RemoteVoice, cloud_files, cloud_settings
+
+                self._set_state("starting", "Connecting to the cloud GPU…")
+                local = a.model_copy(update={"voice_model": None, "voice_index": None})
+                prefill = max(2, -(-120 // local.block_ms))
+                remote = self.remote = RemoteVoice(cloud["url"], cloud["token"], cloud_settings(s),
+                                     prefill=prefill, max_blocks=prefill * 4,
+                                     files=cloud_files(s, "audio"))  # fmt: skip
+                chain = build_chain(local)
+                chain.processors.insert(1 if local.gate else 0, remote)
+                a = local
+            else:
+                if uses_voice_model(a):
+                    key = voice_key(a, s.paths.voices)
+                    if self._voice is None or self._voice[0] != key:
+                        self._voice = None  # free the old one first (GPU memory)
+                        self._voice = (key, load_voice(a, s.paths.models, s.paths.voices))
+                    voice = self._voice[1]
+                chain = build_chain(a, s.paths.models, s.paths.voices, voice)
             if stop.is_set():
                 return
             lc = loop_config(a)
@@ -273,5 +282,8 @@ class AudioService:
                 file_in.close()
             if io is not None:
                 io.close()
+            if remote is not None:
+                self.remote = None
+                remote.close()
             if not failed:
                 self._set_state("stopped")

@@ -228,3 +228,67 @@ def test_video_engine_process_end_to_end(tmp_path: Path, qapp: Any) -> None:
     finally:
         ctl.shutdown()
     assert not ctl.video.alive
+
+
+def _cloud_ctl(tmp_path: Path) -> tuple[Any, Any, list[tuple[str, Any]]]:
+    from app.controller import Controller
+    from cloud.fake import FakeProvider
+
+    st = _store(tmp_path, {"cloud": {"enabled": True, "gpu": "NVIDIA GeForce RTX 4090"}})
+    st.settings.paths.ensure()
+    ctl = Controller(st)
+    fake = FakeProvider()
+    ctl.cloud.provider_factory = lambda: fake
+    ctl.cloud.session_options = {"poll_s": 0.01, "tick_s": 0.01, "status_every_s": 0.05,
+                                 "sleep": lambda s: None}  # fmt: skip
+    started: list[tuple[str, Any]] = []
+    ctl.video.start = lambda snap, cloud=None: started.append(("video", cloud))  # type: ignore[method-assign]
+    ctl.audio.start = lambda snap, cloud=None: started.append(("audio", cloud))  # type: ignore[method-assign]
+    return ctl, fake, started
+
+
+def test_cloud_go_live_rents_then_starts_engines_then_stops(tmp_path: Path, qapp: Any) -> None:
+    ctl, fake, started = _cloud_ctl(tmp_path)
+    msgs: list[tuple[str, str]] = []
+    ctl.message.connect(lambda lvl, text: msgs.append((lvl, text)))
+    try:
+        ctl.go_live()
+        assert ctl.live and started == []  # engines wait for the GPU
+        assert _wait(qapp, lambda: len(started) == 2, 10)
+        cloud = started[0][1]
+        assert cloud["url"].startswith("wss://pod1-8765") and len(cloud["token"]) >= 32
+        assert fake.running() == ["pod1"]
+        ctl.stop_live()
+        assert _wait(qapp, lambda: not ctl.cloud.active, 10)
+        assert fake.running() == []
+        assert _wait(qapp, lambda: any("Cost about $" in t for _l, t in msgs), 5), msgs
+    finally:
+        ctl.shutdown()
+
+
+def test_closing_the_app_stops_the_cloud_gpu(tmp_path: Path, qapp: Any) -> None:
+    ctl, fake, started = _cloud_ctl(tmp_path)
+    ctl.go_live()
+    assert _wait(qapp, lambda: len(started) == 2, 10)
+    ctl.shutdown()  # no stop_live first: like the window being closed
+    assert fake.running() == []
+    assert ctl.cloud.registry.ids() == []
+
+
+def test_cloud_without_key_says_so(tmp_path: Path, qapp: Any) -> None:
+    from cloud.provider import ProviderError
+
+    ctl, _fake, _started = _cloud_ctl(tmp_path)
+
+    def no_key() -> Any:
+        raise ProviderError("No Runpod API key. Add it in Settings → Cloud.", "auth")
+
+    ctl.cloud.provider_factory = no_key
+    msgs: list[tuple[str, str]] = []
+    ctl.message.connect(lambda lvl, text: msgs.append((lvl, text)))
+    try:
+        ctl.go_live()
+        assert not ctl.live
+        assert msgs and msgs[0][0] == "error" and "key" in msgs[0][1]
+    finally:
+        ctl.shutdown()

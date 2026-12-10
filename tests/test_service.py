@@ -332,7 +332,7 @@ def test_audio_work_always_runs_on_the_same_thread() -> None:
     svc = AudioService(lambda m: None, {})
     threads: list[int] = []
 
-    def fake_run(s: Any, stop: threading.Event) -> None:
+    def fake_run(s: Any, stop: threading.Event, cloud: Any = None) -> None:
         threads.append(threading.get_ident())
         stop.wait(5)
 

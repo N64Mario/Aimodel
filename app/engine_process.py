@@ -83,9 +83,13 @@ class EngineProcess(QObject):
 
     # --- commands --------------------------------------------------------------------------
 
-    def start(self, settings: dict[str, Any]) -> None:
+    def start(self, settings: dict[str, Any], cloud: dict[str, str] | None = None) -> None:
+        """``cloud`` = ``{"url", "token"}`` to run the heavy part on a cloud GPU worker."""
         self._set_state("starting", "Starting…")
-        self._send(p.cmd(p.START, settings=settings))
+        msg = p.cmd(p.START, settings=settings)
+        if cloud:
+            msg["cloud"] = cloud
+        self._send(msg)
 
     def stop(self) -> None:
         if self.alive and self.state not in ("stopped", "error"):
