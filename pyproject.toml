@@ -56,7 +56,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-packages = ["aip", "common", "engine"]
+packages = ["aip", "app", "common", "engine"]
 exclude = ["engine/avatar/liveportrait/modules/", "engine/voice/rvc/infer_pack/"]
 plugins = ["pydantic.mypy"]
 

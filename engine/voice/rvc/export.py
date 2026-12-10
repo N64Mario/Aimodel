@@ -23,6 +23,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
+from engine.voice.rvc.onnx_voice import encoder_paths
 from engine.voice.rvc.voice import SynthInfo, load_synth
 
 log = logging.getLogger(__name__)
@@ -226,12 +227,6 @@ def export_rmvpe(pt_path: Path, out: Path) -> None:
             {"mel": {2: 32 * blocks}}, {"format": FORMAT})  # fmt: skip
 
 
-def encoder_paths(models_dir: Path, version: str = "v2") -> tuple[Path, Path]:
-    """Where the shared encoders' ONNX files live (next to their ``.pt`` downloads)."""
-    d = models_dir / "rvc"
-    return d / f"hubert_base_{version}.onnx", d / "rmvpe.onnx"
-
-
 def ensure_encoders_onnx(models_dir: Path, version: str = "v2") -> tuple[Path, Path]:
     """Export HuBERT and RMVPE once (downloads the pinned ``.pt`` files if needed)."""
     from engine.models import ensure_model
@@ -242,3 +237,48 @@ def ensure_encoders_onnx(models_dir: Path, version: str = "v2") -> tuple[Path, P
     if not rmv.exists():
         export_rmvpe(ensure_model("rvc_rmvpe", models_dir, timeout_s=600), rmv)
     return hub, rmv
+
+
+def import_voice(
+    pth: Path,
+    voices_dir: Path,
+    models_dir: Path,
+    *,
+    name: str | None = None,
+    index: Path | None = None,
+    replace: bool = False,
+    consent: bool = False,
+) -> Path:
+    """RVC ``.pth`` (+ ``.index``) -> My Voices: ``NAME.onnx`` + ``NAME.index`` + ``NAME.json``.
+
+    Also exports the shared encoders the first time. ``consent`` records that the user
+    confirmed they may use this voice (their own, or the speaker agreed). Returns the ``.onnx``.
+    """
+    import datetime as dt
+    import json
+    import shutil
+
+    if not pth.exists():
+        raise FileNotFoundError(pth)
+    name = name or pth.stem
+    voices_dir.mkdir(parents=True, exist_ok=True)
+    out = voices_dir / f"{name}.onnx"
+    if out.exists() and not replace:
+        raise FileExistsError(f"a voice called {name!r} already exists")
+    info = export_voice(pth, out)
+    index_out = None
+    if index is not None:
+        index_out = voices_dir / f"{name}.index"
+        shutil.copyfile(index, index_out)
+    else:
+        (voices_dir / f"{name}.index").unlink(missing_ok=True)  # don't keep a stale one
+    meta = {
+        "name": name, "version": info.version, "f0": info.has_f0,
+        "sample_rate": info.sample_rate, "source": pth.name,
+        "index": None if index_out is None else index_out.name,
+        "imported": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "consent_confirmed": consent,
+    }  # fmt: skip
+    out.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    ensure_encoders_onnx(models_dir, info.version)
+    return out

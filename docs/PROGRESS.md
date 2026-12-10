@@ -9,8 +9,40 @@ Last updated: 2026-12-10
 | 0 Project setup | ✅ done (commit 50c435d) |
 | 1 Tracking + virtual camera | ✅ done (commit b43ab8e). softcam DLL not built yet (no compiler on the laptop) |
 | 2 Voice changer | ✅ code done on branch `phase2-voice-rvc` (2026-12-10): live loop, RVC engine, RunPod training (owner's voice trained, owner: "Audios are good"), `.pth` -> ONNX import, CUDA/DirectML/CPU, presets, measured latency. **Only open: live mic test** (owner has no headset yet) |
-| 3 Avatar v1 (head + shoulders) | 🔨 on branch `phase3-avatar`: LivePortrait engine works; **27 fps on an RTX 4090** (2026-10-22, see below). Background fix + lip-sync hook done and checked on a 4090; identity check done (face is fine at rest). **Next: the owner picks** (1) forehead wrinkles from strong brow raises, (2) lost resting smile, or (3) sharpness (Claude suggests 1 first), then check speed on an 8 GB card (RTX 5050 class) |
-| 4–9 | not started |
+| 3 Avatar v1 (head + shoulders) | 🔨 on branch `phase3-avatar`: LivePortrait engine works; **27 fps on an RTX 4090** (2026-10-22, see below). Background fix + lip-sync hook done and checked on a 4090; identity check done. The three look fixes (brow wrinkles, resting smile, sharpness) were already done in October (`brow_raise_max`, `neutral_window_s`, `face_sharpen`). **Next:** speed check on an 8 GB card (RTX 5050 class) |
+| 4 Full body + hands | ⏸ on hold (owner chose Phase 5 first). `tools/runpod_wan_setup.sh` is ready for the Wan-Animate-2 test on a rented H100 |
+| 5 Desktop app | 🔨 on branch `phase5-app` (2026-12-10): all five screens work against the real engines, see "Phase 5" below. **Open:** check face tracking + a character in the app (needs the MediaPipe and LivePortrait model downloads), install the virtual camera (softcam), test with a real webcam and mic |
+| 6–9 | not started |
+
+## Phase 5: desktop app (2026-12-10, Claude 1, branch `phase5-app`)
+
+Design and code map: `docs/APP.md`. Run it: `uv run aip app` (or `python -m app`).
+
+Built:
+- Engine processes (`engine/service/`): video and voice each run in their own process, started
+  by the app, talking over a pipe; the preview comes back through shared memory (newest frame
+  only), lip sync goes voice -> video through shared memory too. An engine that crashes is
+  reported in plain words and restarted on the next Go live; engines exit if the app dies.
+- Screens: **Studio** (preview, Go live/Stop, video/voice switches, character + voice pickers,
+  mic meter, Reset face, status chips, fps/delay), **Characters** (library with picture check,
+  background original/colour/picture), **Voices** (library, import `.pth` with a consent tick
+  box, live sliders, presets, try a voice on a recording and play it), **Setup** (camera or test
+  video, mic or test recording, VB-Cable check + link, virtual camera status + Install button,
+  landscape/portrait sizes, fps), **Settings** (devices, voice delay, AI tag, lip sync,
+  folders, About with the LGPL notice).
+- "AI-generated" tag on the outgoing video (`output.ai_label`, on by default), CLI too.
+
+Checked on the owner's PC (GTX 750 Ti, no webcam/mic):
+- 192 tests pass (+2 skipped), including a real spawned video engine end to end and all
+  screens built offscreen. ruff + mypy (now also over `app/`) clean.
+- Live voice in the app process: test recording -> owner voice (DirectML, 400 ms blocks) ->
+  CABLE Input, 0 dropouts after warm-up, load 0.6-0.8, pitch changed live with no restart.
+  First start 17 s (12 s is DirectML preparing the networks), **second start 0.2 s**.
+- Studio live with a portrait test video: 30 fps preview with the AI tag, voice running.
+
+Bugs found and fixed while testing: Windows audio needs one long-lived thread (second Go live
+failed to open the device); linked settings were checked one by one (picking a test recording
+failed); start-up flicker of the status; PyTorch was imported on the ONNX voice path.
 
 ## Phase 3 notes
 - The laptop's GTX 1050 is not supported by PyTorch cu128, so the avatar runs on the CPU there (8 s/frame, for checking quality only).
@@ -439,10 +471,10 @@ Last updated: 2026-12-10
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).
 2. ~~Voice to train~~ done: `samples/voice/me_teaching.mp3` (owner's own voice, consent above).
    Next: the owner rents the RunPod GPU for the training run.
-3. Choose how to build softcam (virtual camera):
-   A) install VS 2022 Build Tools on the laptop, then `tools\build_softcam.ps1 -Register`
-   B) push the repo to GitHub and run the "Build softcam" workflow (also lets the friend's
-      Claude join as a teammate)
+3. Virtual camera (softcam): the "Build softcam" GitHub workflow makes the DLL; installing it
+   needs one Windows admin OK (Setup -> Install virtual camera). Waiting for the owner's OK.
+4. OK to download the MediaPipe (~30 MB) and LivePortrait (~520 MB) models on this PC, to
+   check face tracking and a character inside the app.
 
 ## Decisions already made (don't re-ask)
 

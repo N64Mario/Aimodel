@@ -33,6 +33,12 @@ PROVIDERS = {
 }
 
 
+def encoder_paths(models_dir: Path, version: str = "v2") -> tuple[Path, Path]:
+    """Where the shared encoders' ONNX files live (next to their ``.pt`` downloads)."""
+    d = models_dir / "rvc"
+    return d / f"hubert_base_{version}.onnx", d / "rmvpe.onnx"
+
+
 def pick_providers(device: str = "auto") -> list[str]:
     """``auto`` = NVIDIA CUDA if this ONNX Runtime has it, else DirectML, else the CPU."""
     import onnxruntime as ort

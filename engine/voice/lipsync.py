@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+from typing import Protocol
+
 import numpy as np
 import numpy.typing as npt
 
 from common.timing import now_ms
 from engine.avatar.mouth import SAMPLE_RATE as METER_SR
-from engine.avatar.mouth import MouthMailbox, VoiceMouthMeter
+from engine.avatar.mouth import VoiceMouthMeter
 
 F32 = npt.NDArray[np.float32]
+
+
+class MouthSink(Protocol):
+    """Where the openness goes: ``MouthMailbox`` (same process) or ``SharedMouth``."""
+
+    def publish(self, value: float, t_ms: float) -> None: ...
 
 
 class MouthFeed:
     """``on_block`` callback: resample a block to 16 kHz, meter it, publish the newest value."""
 
-    def __init__(self, mailbox: MouthMailbox, sample_rate: int, block_n: int) -> None:
+    def __init__(self, mailbox: MouthSink, sample_rate: int, block_n: int) -> None:
         self.mailbox = mailbox
         self.meter = VoiceMouthMeter()
         n_out = max(1, round(block_n * METER_SR / sample_rate))

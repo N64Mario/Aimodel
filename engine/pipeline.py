@@ -142,6 +142,7 @@ class VideoPipeline:
         *,
         hud: bool = True,
         overlap: bool = False,
+        label: Callable[[Image], Image] | None = None,
     ) -> None:
         self.source = source
         self.tracker = tracker
@@ -149,6 +150,8 @@ class VideoPipeline:
         self.sinks = list(sinks)
         self.hud = hud
         self.overlap = overlap
+        self.label = label
+        """Applied to every outgoing frame (e.g. the "AI-generated" tag); returns a new image."""
         self._handoff: _TrackedSlot | None = None
         self.fps = FpsMeter()
         self.latency = LatencyStats(4096)
@@ -241,7 +244,8 @@ class VideoPipeline:
                     for sink in self.sinks:
                         size = (sink.width, sink.height)
                         if size not in scaled:
-                            scaled[size] = letterbox(img, *size)
+                            out = letterbox(img, *size)
+                            scaled[size] = out if self.label is None else self.label(out)
                         sink.send(scaled[size])
                 self._stage("output", sw.elapsed_ms)
 
