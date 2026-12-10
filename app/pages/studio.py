@@ -219,7 +219,11 @@ class StudioPage(QWidget):
         lines = []
         v, a = self._vstats, self._astats
         if v and self.ctl.video.state == "running":
-            parts = [f"Video {v['fps']:.0f} fps", f"delay {v['latency_p50']:.0f} ms"]
+            delay = v["latency_p50"]
+            delay_text = f"{delay / 1000:.1f} s" if delay >= 1000 else f"{delay:.0f} ms"
+            parts = [f"Video {v['fps']:.0f} fps", f"delay {delay_text}"]
+            if v.get("device") == "cpu" and s.avatar.renderer == "liveportrait":
+                parts.append("character on the processor: too slow, needs an NVIDIA RTX card")
             if s.tracking.face and v.get("face_pct", 100) < 50:
                 parts.append("face often not found: face the camera, add light")
             lines.append("  ·  ".join(parts))
