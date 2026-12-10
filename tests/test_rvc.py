@@ -195,3 +195,16 @@ def test_config_rvc_sizes_validated() -> None:
         AudioConfig(rvc_block_ms=155)
     with pytest.raises(ValidationError, match="crossfade"):
         AudioConfig(rvc_block_ms=50, rvc_crossfade_ms=60)
+
+
+def test_hubert_conv_features_work_in_low_precision() -> None:
+    """The model runs in fp16 on GPUs; GroupNorm must still run in float32 (fairseq does)."""
+    from engine.voice.rvc.hubert import _ConvFeatures
+
+    torch.manual_seed(0)
+    net = _ConvFeatures().eval()
+    x = torch.randn(1, 4000)
+    ref = net(x)
+    low = net.to(torch.bfloat16)(x.to(torch.bfloat16))  # bf16: low precision that CPUs support
+    assert low.dtype == torch.bfloat16
+    torch.testing.assert_close(low.float(), ref, atol=0.1, rtol=0.1)

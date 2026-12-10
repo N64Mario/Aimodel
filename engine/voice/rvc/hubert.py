@@ -49,9 +49,12 @@ class _ConvFeatures(nn.Module):
         layer: Any
         for i, layer in enumerate(self.conv_layers):
             if i == 0:
-                # fairseq's Fp32GroupNorm runs in float32 even under fp16.
+                # fairseq's Fp32GroupNorm: input AND weights in float32, even in an fp16 model.
                 y = layer[0](x)
-                y = layer[2](y.float()).to(y.dtype)
+                gn = layer[2]
+                y = F.group_norm(
+                    y.float(), gn.num_groups, gn.weight.float(), gn.bias.float(), gn.eps
+                ).to(y.dtype)
                 x = layer[3](y)
             else:
                 x = layer(x)
