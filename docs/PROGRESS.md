@@ -243,6 +243,15 @@ Last updated: 2026-10-22
   (Phase 4 path); this PC is fine for app/UI dev and tests only. `uv` and `ffmpeg` still not
   found (also not as `python -m uv`); no project `.claude/settings.json`; Python code still
   needs a permission OK, so VB-Cable still can't be checked from the bot.
+- 2026-12-10 (Claude 2, task #27): Leo confirmed RunPod for the Phase 4 Wan-Animate-2 test.
+  Checked what is missing (details in `docs/PHASE4_RESEARCH.md` -> "RunPod test: what is
+  missing"). Model facts (HF, 2026-12-10): distilled weights 45.9 GB, Apache 2.0, no preprocessing
+  of the driving video, diffusers `WanAnimate2Pipeline`, no VRAM minimum stated (examples use
+  A800s) -> rent 1x H100 80 GB, volume disk 150 GB. Lite still not released. Missing on our side:
+  a `tools/runpod_wan_test.sh` script (to write next). Missing from the owner: RunPod credit for
+  H100 (~2-3 USD/h, 1-2 h), spending limit, SSH public key in RunPod, and a way to get files to
+  the pod (`ssh`/`scp` from the bot still needs a permission OK, also checked now), plus
+  terminating the pod by hand afterwards.
 
 ## Waiting on the owner before Phase 2
 

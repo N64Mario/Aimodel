@@ -44,6 +44,28 @@ Banned as before: InsightFace, pyvirtualcam, CodeFormer, FLUX.1-dev, XPose.
 - Distilled settings: 10 steps, guidance 1.0, Euler. Example size 640x800, output 24 fps.
   The README wants a text caption describing the character's look + background (not actions).
 
+## RunPod test: what is missing (2026-12-10, task #27)
+
+Model facts (HF + GitHub README, read 2026-12-10): `Wan-AI/Wan2.2-Animate-2-14B-Distilled-Diffusers`
+is 45.9 GB, Apache 2.0. Uses diffusers `WanAnimate2Pipeline` (diffusers from git + flash-attn),
+10 steps, guidance 1.0, Euler, 24 fps out. The driving video is used directly (no pose
+extraction). No minimum VRAM stated (README defaults: 8x A800 720p, 2x A800 480p), so start with
+1x H100 80 GB at 480p-class size and a short clip (5-10 s).
+
+Ready: character pictures, `driving.mp4`, caption draft, licence check.
+
+Missing, our side:
+- `tools/runpod_wan_test.sh` (self-stop timer, install, download weights to the volume, trim
+  `driving.mp4` to a short 16:9 crop, run, log seconds/frame + VRAM, pack results).
+
+Missing, owner side:
+- RunPod credit for an H100 (about 2-3 USD/hour, plan 1-2 hours) and a spending limit.
+- Pod settings: 1x H100 80 GB, RunPod PyTorch template, container 50 GB, volume 150 GB.
+- SSH public key added in RunPod, and a way to copy files: the bot still can't run `ssh`/`scp`
+  (needs a permission OK on the PC). Either allow `ssh`/`scp` for the bot, or the owner uploads
+  the script + `samples/phase4/` with the pod's web page (Jupyter upload) and runs one command.
+- Terminate the pod by hand at the end (the bot is blocked from doing it).
+
 ## What the team must provide to start Phase 4
 
 Put files in `samples/phase4/` (git-ignored, never committed).
