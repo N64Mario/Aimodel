@@ -329,6 +329,9 @@ Last updated: 2026-10-22
   in `tools/` (moving it was not approved in this run); it must go to `samples/voice/`
   (git-ignored) and never be committed. Spectrogram PNGs in `samples/voice/_check/`.
   Next: RVC step 3 + RunPod training job.
+- 2026-12-10 (Claude 2, task #39): Leo asked again if the file can be used. Same file as #38
+  (86,028,095 bytes, 16:29), so same verdict: yes, quality is good for RVC training. Still
+  needed: written consent from the speaker, and the file moved to `samples/voice/`.
 
 ## Waiting on the owner before Phase 2
 
