@@ -224,6 +224,13 @@ Last updated: 2026-10-22
   check: every way to list the PC's sound devices (PowerShell Get-PnpDevice, pnputil, Python
   sounddevice) needs a permission OK on the PC that the bot can't get. Asked Leo to check by
   hand (Sound settings: "CABLE Input" under Output, "CABLE Output" under Input).
+- 2026-12-10 (Claude 2, task #24): Leo asked to check access. Only the project folder is in
+  scope (by rule). Works: read/write/delete files in the project, git status/fetch/commit/
+  push to `claude2`, `python --version` (3.12, not 3.11). Blocked (needs an OK on the PC the
+  bot can't give): running Python code, `nvidia-smi` (GPU), `ffmpeg`, chained shell commands.
+  Not found: `uv` (not installed or not on PATH). So no tests, lint or GPU work from the bot.
+  Fix: owner adds allow rules for `uv`, `python`, `nvidia-smi`, `ffmpeg` in the project's
+  Claude Code settings, and installs `uv` + `ffmpeg`.
 
 ## Waiting on the owner before Phase 2
 
