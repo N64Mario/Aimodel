@@ -7,6 +7,9 @@
   aip models download   download + verify model files
   aip track             camera/file -> tracking -> overlay or AI avatar -> preview / virtual camera
   aip character check   check a character image and show what to fix
+  aip voice devices     list sound devices (WASAPI) and what the config picks
+  aip voice process     run the voice chain over a file -> WAV (no devices)
+  aip voice run         live: mic (or file) -> voice chain -> virtual mic (VB-Cable)
 
 Engine imports happen inside the commands so ``doctor`` etc. work without the heavy extras.
 """
@@ -281,6 +284,134 @@ def cmd_track(args: argparse.Namespace) -> int:
     return 0
 
 
+def _apply_voice_args(s: Settings, args: argparse.Namespace) -> None:
+    a = s.audio
+    if getattr(args, "gate_db", None) is not None:
+        a.gate_open_db = args.gate_db
+    if getattr(args, "no_gate", False):
+        a.gate = False
+    if getattr(args, "gain_db", None) is not None:
+        a.output_gain_db = args.gain_db
+    if getattr(args, "block_ms", None) is not None:
+        a.block_ms = args.block_ms
+
+
+def cmd_voice_devices(args: argparse.Namespace) -> int:
+    import sounddevice as sd
+
+    from engine.voice.devices import DeviceNotFound, find_device, list_devices
+
+    s = _load(args)
+    devs, apis = sd.query_devices(), sd.query_hostapis()
+    for d in list_devices(devs, apis):
+        if args.all or d.host_api == "Windows WASAPI":
+            kind = ("in " if d.max_in else "   ") + ("out" if d.max_out else "   ")
+            print(f"{d.index:>3}  {kind}  {d.default_sr:>6.0f} Hz  {d.host_api:<16} {d.name}")
+    for kind, name in (("input", s.audio.input_device), ("output", s.audio.output_device)):
+        try:
+            d = find_device(devs, apis, name, kind, s.audio.host_api)  # type: ignore[arg-type]
+            print(f"config {kind:<6} -> {d.index}: {d.name}")
+        except DeviceNotFound as e:
+            print(f"config {kind:<6} -> NOT FOUND: {e}")
+    return 0
+
+
+def cmd_voice_process(args: argparse.Namespace) -> int:
+    from engine.voice.fileio import read_audio, write_wav
+    from engine.voice.loop import make_report, process_offline
+    from engine.voice.setup import build_chain, loop_config
+
+    s = _load(args)
+    _apply_voice_args(s, args)
+    sr = s.audio.sample_rate
+    audio = read_audio(Path(args.input), sr)
+    out, core = process_offline(audio, loop_config(s.audio), build_chain(s.audio))
+    write_wav(Path(args.output), out, sr)
+    rep = make_report(core, None, len(audio) / sr)
+    print(f"wrote {args.output}: {len(out) / sr:.1f} s")
+    print(f"processing per {s.audio.block_ms} ms block: {rep.process_ms}")
+    return 0
+
+
+def cmd_voice_run(args: argparse.Namespace) -> int:
+    import logging
+
+    import sounddevice as sd
+
+    from common.log import setup_logging
+    from engine.voice.devices import DeviceNotFound, find_device, is_feedback_loop
+    from engine.voice.fileio import read_audio
+    from engine.voice.loop import DeviceIO, FileInput, VoiceCore, run_live
+    from engine.voice.setup import build_chain, loop_config
+
+    s = _load(args)
+    _apply_voice_args(s, args)
+    if args.input is not None:
+        s.audio.input_device = args.input
+    if args.output is not None:
+        s.audio.output_device = args.output
+    setup_logging(s.logging, s.paths.logs, "voice")
+    log = logging.getLogger("aip.voice")
+    a = s.audio
+    devs, apis = sd.query_devices(), sd.query_hostapis()
+    try:
+        out_dev = find_device(devs, apis, a.output_device, "output", a.host_api)
+        in_dev = None if args.file else find_device(devs, apis, a.input_device, "input", a.host_api)
+    except DeviceNotFound as e:
+        print(f"{e}\nSee: aip voice devices", file=sys.stderr)
+        return 1
+    if in_dev is not None and is_feedback_loop(in_dev, out_dev):
+        print(
+            f"Input '{in_dev.name}' is the virtual cable itself (echo loop). Pick your real mic "
+            "with --input NAME (see: aip voice devices), or use --file.",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"input : {'file ' + args.file if args.file else in_dev.name if in_dev else '?'}")
+    print(f"output: {out_dev.name}")
+
+    core = VoiceCore(loop_config(a), build_chain(a))
+    io = DeviceIO(
+        core,
+        input_device=None if in_dev is None else in_dev.index,
+        output_device=out_dev.index,
+        host_api=a.host_api,
+    )
+    file_in = None
+    if args.file:
+        file_in = FileInput(core, read_audio(Path(args.file), a.sample_rate), loop=args.loop)
+    try:
+        report = run_live(
+            core,
+            io,
+            file_input=file_in,
+            duration_s=args.duration,
+            on_stats=lambda r: log.info(
+                "delay p50 %.0f p95 %.0f ms | in %.0f dBFS | underruns %d",
+                r.total_p50_ms,
+                r.total_p95_ms,
+                r.input_level_db,
+                r.underruns,
+            ),
+        )
+    except KeyboardInterrupt:
+        return 130
+    print(report.pretty())
+    if args.report:
+        path = Path(args.report)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
+        print(f"report written to {args.report}")
+    return 0
+
+
+def _add_voice_dsp_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--gate-db", type=float, help="noise gate opens above this dBFS (e.g. -50)")
+    p.add_argument("--no-gate", action="store_true", help="turn the noise gate off")
+    p.add_argument("--gain-db", type=float, help="output gain in dB")
+    p.add_argument("--block-ms", type=int, help="processing block size")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="aip", description="AI Presenter developer tools")
     p.add_argument("--version", action="version", version=__version__)
@@ -348,6 +479,26 @@ def build_parser() -> argparse.ArgumentParser:
     chk = ch_sub.add_parser("check", help="check a character image")
     chk.add_argument("image")
     chk.set_defaults(func=cmd_character_check)
+
+    vo = sub.add_parser("voice", help="voice changer (Phase 2)")
+    vo_sub = vo.add_subparsers(dest="voice_cmd", required=True)
+    vd = vo_sub.add_parser("devices", help="list sound devices + what the config picks")
+    vd.add_argument("--all", action="store_true", help="all host APIs, not only WASAPI")
+    vd.set_defaults(func=cmd_voice_devices)
+    vp = vo_sub.add_parser("process", help="run the voice chain over a file (no devices)")
+    vp.add_argument("input", help="audio or video file")
+    vp.add_argument("output", help="WAV file to write")
+    _add_voice_dsp_args(vp)
+    vp.set_defaults(func=cmd_voice_process)
+    vr = vo_sub.add_parser("run", help="live: mic (or file) -> voice chain -> virtual mic")
+    vr.add_argument("--file", help="play this file instead of the mic")
+    vr.add_argument("--loop", action="store_true", help="loop the --file")
+    vr.add_argument("--input", help="input device name (part of it is enough)")
+    vr.add_argument("--output", help="output device name (default: CABLE Input)")
+    vr.add_argument("--duration", type=float, help="stop after N seconds")
+    vr.add_argument("--report", metavar="JSON", help="write the final report to a file")
+    _add_voice_dsp_args(vr)
+    vr.set_defaults(func=cmd_voice_run)
     return p
 
 

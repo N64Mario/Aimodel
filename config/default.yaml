@@ -26,6 +26,12 @@ audio:
   host_api: wasapi     # wasapi | asio  (never MME)
   sample_rate: 48000
   block_ms: 20
+  jitter_ms: 10        # output waits for this much extra audio before (re)starting
+  max_queue_ms: 80     # older output audio is dropped beyond this (delay can't build up)
+  gate: true           # noise gate before the voice model
+  gate_open_db: -50    # dBFS; raise it in a noisy room
+  gate_hold_ms: 150
+  output_gain_db: 0
 
 tracking:
   backend: mediapipe   # mediapipe | rtmw

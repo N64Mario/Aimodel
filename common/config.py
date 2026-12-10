@@ -63,11 +63,22 @@ class AudioConfig(_Section):
     """Never MME: its buffering adds 100+ ms."""
     sample_rate: int = Field(48000, ge=16000, le=96000)
     block_ms: int = Field(20, ge=5, le=200)
+    jitter_ms: int = Field(10, ge=0, le=200)
+    """Extra audio the output waits for before (re)starting, to ride out timing jitter."""
+    max_queue_ms: int = Field(80, ge=10, le=1000)
+    """Cap on queued output audio; older audio is dropped so delay can't build up."""
+    gate: bool = True
+    """Noise gate before the voice model (it would turn room noise into "voice")."""
+    gate_open_db: float = Field(-50.0, ge=-90.0, le=0.0)
+    gate_hold_ms: float = Field(150.0, ge=0.0, le=2000.0)
+    output_gain_db: float = Field(0.0, ge=-30.0, le=30.0)
 
     @model_validator(mode="after")
     def _file_needs_path(self) -> Self:
         if self.source == "file" and self.file_path is None:
             raise ValueError("audio.file_path is required when audio.source is 'file'")
+        if self.max_queue_ms <= self.jitter_ms:
+            raise ValueError("audio.max_queue_ms must be > audio.jitter_ms")
         return self
 
 

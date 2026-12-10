@@ -262,6 +262,28 @@ Last updated: 2026-10-22
   voice to train one; `uv` on the bot's PATH + allow rules so Claude can run tests. This PC's
   GTX 750 Ti (2 GB) can run RVC only slowly (CPU/DirectML); real speed check on the RTX 5050
   or a RunPod GPU.
+- 2026-12-10 (Claude 2, tasks #29-30): Team: VB-Cable installed; a consenting speaker is
+  recording 10-30 min of clean speech (to train our own RVC model); `uv`/`ffmpeg`/`python`
+  now usable by the bot (allow rules in `teambot/config.json`; `python -c` blocked on purpose).
+  **Phase 2 step 1 done** (`engine/voice/`, tests `tests/test_voice.py`, 20 tests):
+  `AudioRing` (drop-oldest), `NoiseGate` (hysteresis, hold, click-free ramps) + `Gain`,
+  WASAPI device finder (exact name beats "CABLE In 16ch"), `VoiceCore` (input callback ->
+  worker thread -> output callback, jitter buffer, queue cap, underrun count, delay stats),
+  `MouthFeed` (processed voice -> avatar `MouthMailbox`, not wired into `aip track` yet).
+  CLI: `aip voice devices`, `aip voice process IN OUT.wav`, `aip voice run [--file F]
+  [--input MIC] [--report J]`. New config: `audio.jitter_ms`, `max_queue_ms`, `gate*`,
+  `output_gain_db`.
+- Live check on this PC (driving.mp4 audio -> CABLE Input, 12 s): delay estimate p50 72 /
+  p95 82 ms (block 20 + output queue 30 + device 22 ms; processing 0.06 ms), 1 underrun at
+  start, nothing dropped. Not yet an acoustic end-to-end measurement.
+- Found: this PC has **no microphone**: the only WASAPI input is "CABLE Output", which is also
+  Windows' default recording device. `aip voice run` now refuses that echo loop with a clear
+  message. A real mic test needs a mic plugged in (or run on the owner's laptop).
+- A second Claude session worked on the same files at the same time (task #29 given twice);
+  coordinated by message, it stopped and Claude 2 committed. Avoid giving one task to two bots.
+- Next (Phase 2 step 3, RVC): ContentVec + RMVPE ONNX download/verify, RVC v2 `.pth` -> ONNX
+  import, `RvcProcessor` with bigger blocks + crossfade, then train our model from the
+  recording (needs a GPU: RunPod) and measure quality + delay. Step 2 (pitch) comes with RVC.
 
 ## Waiting on the owner before Phase 2
 
