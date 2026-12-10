@@ -238,12 +238,13 @@ class CloudSession:
             p.DEADLINE_ENV: str(int(deadline)),
             p.IDLE_ENV: str(self.cfg.connection_lost_grace_seconds),
         }
+        registry = self.provider.find_registry(self.cfg.registry_name)
         last: ProviderError | None = None
         for gpu in self.gpu_ids:
             if self._stop.is_set():
                 return
             spec = PodSpec(self.name, self.image, gpu, env, p.PORT,
-                           stop_at=rfc3339(deadline + 600))  # fmt: skip
+                           stop_at=rfc3339(deadline + 600), registry=registry)  # fmt: skip
             try:
                 pod = self.provider.create(spec)
             except ProviderError as e:

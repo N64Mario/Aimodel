@@ -25,6 +25,8 @@ class FakeProvider:
     terminate_errors: int = 0
     """The next N ``terminate`` calls fail with a network error."""
     terminate_never_works: bool = False
+    registries: dict[str, str] = field(default_factory=dict)
+    """Saved registry logins: name -> id."""
     pods: dict[str, PodInfo] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
     specs: list[PodSpec] = field(default_factory=list)
@@ -80,6 +82,9 @@ class FakeProvider:
     def list_pods(self) -> list[PodInfo]:
         with self._lock:
             return list(self.pods.values())
+
+    def find_registry(self, name: str) -> str | None:
+        return next((i for n, i in self.registries.items() if n.lower() == name.lower()), None)
 
     def health(self, pod: PodInfo) -> bool:
         with self._lock:

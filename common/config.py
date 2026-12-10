@@ -213,6 +213,8 @@ class CloudConfig(_Section):
     """Preferred GPU type (provider id); other suitable GPUs are tried if it is sold out."""
     image: str = "ghcr.io/n64mario/aimodel-worker:latest"
     """Docker image with the worker (built from worker/Dockerfile)."""
+    registry_name: str = "ghcr"
+    """Name of the Runpod "Container Registry Auth" login used to pull a private image."""
     max_session_minutes: int = Field(35, ge=5, le=240)
     warn_before_stop_minutes: int = Field(5, ge=1)
     connection_lost_grace_seconds: int = Field(60, ge=10, le=600)
