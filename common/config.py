@@ -72,6 +72,32 @@ class AudioConfig(_Section):
     gate_open_db: float = Field(-50.0, ge=-90.0, le=0.0)
     gate_hold_ms: float = Field(150.0, ge=0.0, le=2000.0)
     output_gain_db: float = Field(0.0, ge=-30.0, le=30.0)
+    # --- voice model (RVC). No model = the chain only gates the mic.
+    voice_model: Path | None = None
+    """RVC voice file (.pth). Relative names are looked up in the "My Voices" folder."""
+    voice_index: Path | None = None
+    """Optional .index file for that voice (sharper accent/timbre match)."""
+    pitch_shift: float = Field(0.0, ge=-24.0, le=24.0)
+    """Semitones: +12 = one octave up (e.g. male speaker -> female voice)."""
+    index_rate: float = Field(0.5, ge=0.0, le=1.0)
+    protect: float = Field(0.33, ge=0.0, le=0.5)
+    """Keeps breaths and s/t sounds natural; 0.5 = off."""
+    rvc_block_ms: int = Field(160, ge=50, le=1000)
+    """Block the voice model converts at once. Smaller = less delay, more GPU work."""
+    rvc_context_ms: int = Field(800, ge=0, le=3000)
+    """Audio before the block the model also hears (better words, more GPU work)."""
+    rvc_crossfade_ms: int = Field(40, ge=10, le=200)
+    rvc_device: str = "auto"
+    """auto | cuda | cpu"""
+
+    @model_validator(mode="after")
+    def _rvc_sizes(self) -> Self:
+        for name in ("rvc_block_ms", "rvc_context_ms", "rvc_crossfade_ms"):
+            if getattr(self, name) % 10:
+                raise ValueError(f"audio.{name} must be a multiple of 10")
+        if self.rvc_crossfade_ms > self.rvc_block_ms:
+            raise ValueError("audio.rvc_crossfade_ms must not exceed audio.rvc_block_ms")
+        return self
 
     @model_validator(mode="after")
     def _file_needs_path(self) -> Self:

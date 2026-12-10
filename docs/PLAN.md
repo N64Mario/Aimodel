@@ -62,10 +62,12 @@ Legend: ✅ OK · ⚠️ OK with conditions · ❌ blocks commercial use, must a
 | Real-ESRGAN | BSD-3 | ✅ | — |
 | RVC WebUI code + pretrained v2 base models | MIT | ✅ | — |
 | ContentVec / HuBERT base | MIT | ✅ | — |
-| RMVPE | MIT (verify the weight source) | ⚠️ | Confirm the license of the weight file. |
+| RMVPE | MIT | ✅ | Weights from Hugging Face `lj1995/VoiceConversionWebUI` (repo license: MIT), pinned by revision + SHA-256 in `engine/models.py` (checked 2026-12-10). |
 | FCPE (torchfcpe) | MIT | ✅ | — |
 | Customer-imported `.pth` voice models | Customer's responsibility | ⚠️ | Covered by the consent checkbox + ToS. |
 | PyTorch | BSD-3 | ✅ | — |
+| SciPy (resampling) | BSD-3 | ✅ | — |
+| faiss-cpu (voice `.index` search) | MIT | ✅ | — |
 | ONNX Runtime | MIT | ✅ | — |
 | TensorRT / CUDA runtime | NVIDIA SLA (redistribution allowed for listed files) | ⚠️ | Ship only the redistributable DLLs; keep NOTICE files. |
 | sounddevice / PortAudio | MIT | ✅ | — |

@@ -294,6 +294,28 @@ def _apply_voice_args(s: Settings, args: argparse.Namespace) -> None:
         a.output_gain_db = args.gain_db
     if getattr(args, "block_ms", None) is not None:
         a.block_ms = args.block_ms
+    if getattr(args, "model", None):
+        a.voice_model = Path(args.model)
+    if getattr(args, "index", None):
+        a.voice_index = Path(args.index)
+    if getattr(args, "pitch", None) is not None:
+        a.pitch_shift = args.pitch
+    if getattr(args, "index_rate", None) is not None:
+        a.index_rate = args.index_rate
+    if getattr(args, "protect", None) is not None:
+        a.protect = args.protect
+    if getattr(args, "rvc_block_ms", None) is not None:
+        a.rvc_block_ms = args.rvc_block_ms
+    if getattr(args, "context_ms", None) is not None:
+        a.rvc_context_ms = args.context_ms
+    if getattr(args, "device", None):
+        a.rvc_device = args.device
+
+
+def _voice_chain(s: Settings) -> Any:
+    from engine.voice.setup import build_chain
+
+    return build_chain(s.audio, s.paths.models, s.paths.voices)
 
 
 def cmd_voice_devices(args: argparse.Namespace) -> int:
@@ -319,17 +341,23 @@ def cmd_voice_devices(args: argparse.Namespace) -> int:
 def cmd_voice_process(args: argparse.Namespace) -> int:
     from engine.voice.fileio import read_audio, write_wav
     from engine.voice.loop import make_report, process_offline
-    from engine.voice.setup import build_chain, loop_config
+    from engine.voice.setup import loop_config
 
     s = _load(args)
     _apply_voice_args(s, args)
     sr = s.audio.sample_rate
     audio = read_audio(Path(args.input), sr)
-    out, core = process_offline(audio, loop_config(s.audio), build_chain(s.audio))
+    if args.seconds:
+        audio = audio[: int(args.seconds * sr)]
+    lc = loop_config(s.audio)
+    out, core = process_offline(audio, lc, _voice_chain(s))
     write_wav(Path(args.output), out, sr)
     rep = make_report(core, None, len(audio) / sr)
     print(f"wrote {args.output}: {len(out) / sr:.1f} s")
-    print(f"processing per {s.audio.block_ms} ms block: {rep.process_ms}")
+    print(f"processing per {lc.block_ms} ms block: {rep.process_ms}")
+    if s.audio.voice_model is not None:
+        rt = rep.process_ms.p95 / lc.block_ms
+        print(f"real-time factor p95: {rt:.2f} ({'OK' if rt < 0.8 else 'TOO SLOW'} for live)")
     return 0
 
 
@@ -342,7 +370,7 @@ def cmd_voice_run(args: argparse.Namespace) -> int:
     from engine.voice.devices import DeviceNotFound, find_device, is_feedback_loop
     from engine.voice.fileio import read_audio
     from engine.voice.loop import DeviceIO, FileInput, VoiceCore, run_live
-    from engine.voice.setup import build_chain, loop_config
+    from engine.voice.setup import loop_config
 
     s = _load(args)
     _apply_voice_args(s, args)
@@ -370,7 +398,7 @@ def cmd_voice_run(args: argparse.Namespace) -> int:
     print(f"input : {'file ' + args.file if args.file else in_dev.name if in_dev else '?'}")
     print(f"output: {out_dev.name}")
 
-    core = VoiceCore(loop_config(a), build_chain(a))
+    core = VoiceCore(loop_config(a), _voice_chain(s))
     io = DeviceIO(
         core,
         input_device=None if in_dev is None else in_dev.index,
@@ -409,7 +437,16 @@ def _add_voice_dsp_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--gate-db", type=float, help="noise gate opens above this dBFS (e.g. -50)")
     p.add_argument("--no-gate", action="store_true", help="turn the noise gate off")
     p.add_argument("--gain-db", type=float, help="output gain in dB")
-    p.add_argument("--block-ms", type=int, help="processing block size")
+    p.add_argument("--block-ms", type=int, help="processing block size (no voice model)")
+    v = p.add_argument_group("voice model (RVC)")
+    v.add_argument("--model", help="RVC voice .pth (path, or a name in My Voices)")
+    v.add_argument("--index", help="the voice's .index file (optional)")
+    v.add_argument("--pitch", type=float, help="pitch shift in semitones (+12 = octave up)")
+    v.add_argument("--index-rate", type=float, help="0-1, how much to use the .index")
+    v.add_argument("--protect", type=float, help="0-0.5, keep breaths/s/t natural (0.5 = off)")
+    v.add_argument("--rvc-block-ms", type=int, help="block the model converts (default 160)")
+    v.add_argument("--context-ms", type=int, help="audio before the block the model hears")
+    v.add_argument("--device", help="auto | cuda | cpu")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -488,6 +525,7 @@ def build_parser() -> argparse.ArgumentParser:
     vp = vo_sub.add_parser("process", help="run the voice chain over a file (no devices)")
     vp.add_argument("input", help="audio or video file")
     vp.add_argument("output", help="WAV file to write")
+    vp.add_argument("--seconds", type=float, help="only the first N seconds")
     _add_voice_dsp_args(vp)
     vp.set_defaults(func=cmd_voice_process)
     vr = vo_sub.add_parser("run", help="live: mic (or file) -> voice chain -> virtual mic")
