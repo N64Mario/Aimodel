@@ -284,6 +284,15 @@ Last updated: 2026-10-22
 - Next (Phase 2 step 3, RVC): ContentVec + RMVPE ONNX download/verify, RVC v2 `.pth` -> ONNX
   import, `RvcProcessor` with bigger blocks + crossfade, then train our model from the
   recording (needs a GPU: RunPod) and measure quality + delay. Step 2 (pitch) comes with RVC.
+- 2026-12-10 (Claude 2, task #31): Leo offered to send the speech recording in Telegram. Yes,
+  but: the bot limit is 20 MB per file and each file needs its own `/task` caption (one job per
+  file), and Telegram "voice messages" are heavily compressed (bad for training). Asked for:
+  send it as a file (paperclip -> File), WAV/FLAC best, MP3 320k ok; split into parts under
+  20 MB (WAV 48 kHz mono ~5.5 MB/min -> ~3 min parts; FLAC ~6 min; MP3 320k ~8 min). Easier for
+  10-30 min: copy the files by hand into `samples/voice/` (new, git-ignored) and tell Claude.
+  Recording wish list: one speaker only, quiet room, no music/echo/effects, normal talking
+  (some varied pitch/emotion is good), 44.1 or 48 kHz, no clipping, plus a note that the
+  speaker agrees to the voice being used to train the product voice.
 
 ## Waiting on the owner before Phase 2
 
