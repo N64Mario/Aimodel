@@ -220,6 +220,10 @@ Last updated: 2026-10-22
   from the list below: VB-Cable installed, one RVC v2 `.pth` (+ `.index` if any) with rights,
   or instead 10-30 min of clean solo speech of a consenting voice to train one. Reminded that
   voice is scheduled last (owner decision); the items can still be gathered early.
+- 2026-12-10 (Claude 2, task #23): Leo asked to check if VB-Cable is installed. Could not
+  check: every way to list the PC's sound devices (PowerShell Get-PnpDevice, pnputil, Python
+  sounddevice) needs a permission OK on the PC that the bot can't get. Asked Leo to check by
+  hand (Sound settings: "CABLE Input" under Output, "CABLE Output" under Input).
 
 ## Waiting on the owner before Phase 2
 
