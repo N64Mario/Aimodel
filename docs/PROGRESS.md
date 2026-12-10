@@ -1,6 +1,6 @@
 # Progress log (read this first when resuming)
 
-Last updated: 2026-10-22
+Last updated: 2026-12-10
 
 ## Where we are
 
@@ -8,7 +8,7 @@ Last updated: 2026-10-22
 |---|---|
 | 0 Project setup | ✅ done (commit 50c435d) |
 | 1 Tracking + virtual camera | ✅ done (commit b43ab8e). softcam DLL not built yet (no compiler on the laptop) |
-| 2 Voice changer | ⏳ waiting on the owner (see below) |
+| 2 Voice changer | 🔨 branch `phase2-voice-rvc`: step 1 live loop ✅, **step 3 RVC engine ✅ (CPU-checked)**, training script ready. **Next: RunPod run** (train the owner's voice + speed check), see "Phase 2 step 3" below |
 | 3 Avatar v1 (head + shoulders) | 🔨 on branch `phase3-avatar`: LivePortrait engine works; **27 fps on an RTX 4090** (2026-10-22, see below). Background fix + lip-sync hook done and checked on a 4090; identity check done (face is fine at rest). **Next: the owner picks** (1) forehead wrinkles from strong brow raises, (2) lost resting smile, or (3) sharpness (Claude suggests 1 first), then check speed on an 8 GB card (RTX 5050 class) |
 | 4–9 | not started |
 
@@ -351,11 +351,50 @@ Last updated: 2026-10-22
   loudnorm to -20 LUFS (mean -23.4 dB, peak -2.0 dB), 35.8 min, 206 MB. Next: RVC step 3
   (inference in `engine/voice/`) + a RunPod training script (pod must stop on every exit path).
 
-## Waiting on the owner before Phase 2
+## Phase 2 step 3: RVC engine (2026-12-10, Claude 1 on the owner's PC, branch `phase2-voice-rvc`)
 
-1. Install VB-Audio Virtual Cable (vb-audio.com/Cable) and restart the PC.
-2. Provide a test RVC voice model (`.pth`, plus `.index` if available) they have rights to.
-   No real-person voice clones.
+- **Consent:** the owner (Ch Truth) confirmed on 2026-12-10 that `samples/voice/me_teaching.mp3` is
+  **their own voice** and they agree to train a voice model from it.
+- `engine/voice/rvc/`: `infer_pack/` = RVC WebUI **2.2.231006** model code (MIT, imports made
+  relative, otherwise unchanged) + only the RMVPE network classes. Our own code around it:
+  - `hubert.py`: ContentVec/HuBERT-base re-implemented with fairseq's parameter names, so
+    `hubert_base.pt` loads **without fairseq** (which doesn't install on Python 3.11).
+    `ckpt.py` loads that fairseq pickle with a restricted unpickler (no foreign code runs).
+  - `pitch.py`: RMVPE without librosa (own HTK mel filterbank, Slaney norm). A 220 Hz tone reads
+    220.1 Hz; the owner's speech: 75% voiced, median 189 Hz.
+  - `voice.py`: loads a `.pth` (+ `.index`), `convert_segment` = RVC's `Pipeline.vc` (index blend,
+    protect, pitch shift) but returns an exact frame count.
+  - `stream.py`: real-time `Processor` for the voice loop: context window + SOLA crossfade (RVC
+    realtime scheme), pitch cache so only new audio is pitch-tracked, model skipped when the
+    gate is closed. Added delay = crossfade + SOLA search (40 + 10 ms) on top of the block.
+- Config `audio.voice_model / voice_index / pitch_shift / index_rate / protect / rvc_block_ms
+  (160) / rvc_context_ms (800) / rvc_crossfade_ms (40) / rvc_device`. With a voice model the loop
+  block = `rvc_block_ms`. CLI: `aip voice process|run --model X.pth [--index X.index] [--pitch N]`.
+- Shared models in `engine/models.py`: `rvc_hubert_base`, `rvc_rmvpe` (HF `lj1995/VoiceConversionWebUI`
+  revision e6d0c1a, SHA-256 pinned, MIT).
+- CPU check on this PC (i7-3770, untrained dummy voice from `tools/rvc_dummy_voice.py`): the whole
+  chain runs; 160 ms block takes ~1.3 s on this CPU (11x too slow for live, as expected; a GPU is
+  needed). Tests: `tests/test_rvc.py` (stream joins are sample-exact with an echo voice, silence
+  skip, config, weight-norm baking, safe loader).
+- Dev setup used here: `uv pip install torch --index-url https://download.pytorch.org/whl/cpu`,
+  `scipy faiss-cpu soundfile`, then `uv run --no-sync ...` (a normal `uv sync --extra voice`
+  pulls the CUDA build). Models in `data/` (`AIP_DATA_DIR=H:\Projects\Aimodel\data`).
+
+### Training on RunPod: `tools/runpod_train_voice.sh NAME WAV [EPOCHS=200] [AUTO_STOP_MIN=240]`
+- Rent an RTX 4090 (docs/RUNPOD_GUIDE.md), copy the repo + `samples/voice/me_teaching_train.wav`
+  to the pod, then e.g. `STOP_WHEN_DONE=1 bash tools/runpod_train_voice.sh owner samples/voice/me_teaching_train.wav`.
+- Steps: RVC 2.2 slicing + RMVPE f0 (its own scripts, Python 3.10 env), **features with our HuBERT**
+  (`tools/rvc_extract_features.py`, so training and live use read speech identically),
+  `tools/rvc_check_parity.py` (our RMVPE vs RVC's; our HuBERT vs fairseq if it installs),
+  RVC `train.py` (48k v2, pretrained f0G48k/f0D48k, SHA-256 checked), `tools/rvc_make_index.py`,
+  then our engine on the GPU: real-time factor for 160 and 100 ms blocks + demo WAVs.
+- Results in `results/voice-NAME/` (not in git; `.pth` never in git). Expected ~1.5-2 h on a 4090.
+
+## Waiting on the owner
+
+1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).
+2. ~~Voice to train~~ done: `samples/voice/me_teaching.mp3` (owner's own voice, consent above).
+   Next: the owner rents the RunPod GPU for the training run.
 3. Choose how to build softcam (virtual camera):
    A) install VS 2022 Build Tools on the laptop, then `tools\build_softcam.ps1 -Register`
    B) push the repo to GitHub and run the "Build softcam" workflow (also lets the friend's

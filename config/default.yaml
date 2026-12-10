@@ -32,6 +32,16 @@ audio:
   gate_open_db: -50    # dBFS; raise it in a noisy room
   gate_hold_ms: 150
   output_gain_db: 0
+  # Voice model (RVC). null = no voice change, only the gate.
+  voice_model: null    # .pth file, or its name in My Voices
+  voice_index: null    # optional .index of the same voice
+  pitch_shift: 0       # semitones (+12 = one octave up)
+  index_rate: 0.5      # 0-1: how strongly to pull toward the voice's training sound
+  protect: 0.33        # keeps breaths and s/t natural (0.5 = off)
+  rvc_block_ms: 160    # audio converted at once (smaller = less delay, more GPU)
+  rvc_context_ms: 800  # audio before the block the model also hears
+  rvc_crossfade_ms: 40
+  rvc_device: auto     # auto | cuda | cpu
 
 tracking:
   backend: mediapipe   # mediapipe | rtmw

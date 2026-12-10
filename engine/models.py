@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 _MP = "https://storage.googleapis.com/mediapipe-models"
 # LivePortrait weights (MIT), pinned to an exact Hugging Face revision.
 _LP = "https://huggingface.co/KlingTeam/LivePortrait/resolve/82a4fa6735ca58432b6ce39301b4b9ee066dea47/liveportrait"
+# RVC WebUI shared models (MIT): ContentVec/HuBERT base + RMVPE pitch, pinned revision.
+_RVC = "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/e6d0c1a17da07c33557852f9dfa2bd44cc75737d"
 
 
 @dataclass(frozen=True)
@@ -109,8 +111,24 @@ MODELS: dict[str, ModelSpec] = {
             "3652d5a3f95099141a56986aaddec92fadf0a73c87a20fac9a2c07c32b28b611",
             "MIT",
         ),
+        ModelSpec(
+            "rvc_hubert_base",
+            "rvc/hubert_base.pt",
+            f"{_RVC}/hubert_base.pt",
+            "f54b40fd2802423a5643779c4861af1e9ee9c1564dc9d32f54f20b5ffba7db96",
+            "MIT",
+        ),
+        ModelSpec(
+            "rvc_rmvpe",
+            "rvc/rmvpe.pt",
+            f"{_RVC}/rmvpe.pt",
+            "6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193",
+            "MIT",
+        ),
     )
 }
+
+RVC_BASE_MODELS = ("rvc_hubert_base", "rvc_rmvpe")
 
 LIVEPORTRAIT_MODELS = (
     "lp_appearance_feature_extractor",
