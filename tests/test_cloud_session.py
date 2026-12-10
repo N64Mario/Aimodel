@@ -86,6 +86,24 @@ def test_pod_spec_carries_every_safety_net(tmp_path: Path) -> None:
     assert s.token not in repr(s)
 
 
+def test_saved_registry_login_is_used_for_the_image(tmp_path: Path) -> None:
+    fake = FakeProvider(registries={"GHCR": "reg42"})
+    s, _ = _session(fake, tmp_path)
+    s.start()
+    assert _wait(lambda: s.state == "connected")
+    s.stop(wait_s=5)
+    assert fake.specs[0].registry == "reg42"
+
+
+def test_runpod_registry_lookup() -> None:
+    rp, _ = _rp(
+        [(200, {"registries": [{"id": "r1", "name": "other"}, {"id": "r2", "name": "ghcr"}]})]
+    )
+    assert rp.find_registry("GHCR") == "r2"
+    rp, _ = _rp([(403, {"title": "Forbidden"})])
+    assert rp.find_registry("ghcr") is None  # key can't read logins: try the image as public
+
+
 def test_sold_out_gpu_falls_back_to_the_next(tmp_path: Path) -> None:
     fake = FakeProvider(sold_out={"NVIDIA GeForce RTX 4090"})
     s, _ = _session(fake, tmp_path)

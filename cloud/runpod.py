@@ -138,6 +138,8 @@ class RunpodProvider:
             body["stopAt"] = spec.stop_at
         if spec.args:
             body["args"] = spec.args
+        if spec.registry:
+            body["registry"] = spec.registry
         if spec.data_centers:
             body["dataCenterIds"] = spec.data_centers
         return self._pod(self._call("POST", "/pods", body, ok=(200, 201)), spec.port)
@@ -164,6 +166,18 @@ class RunpodProvider:
             if not page.get("hasNextPage") or not cursor:
                 break
         return out
+
+    def find_registry(self, name: str) -> str | None:
+        try:
+            data = self._call("GET", "/registries")
+        except ProviderError as e:
+            if e.kind in ("auth", "not_found"):
+                return None  # key without secrets:read, or none saved: try the image as public
+            raise
+        for r in data.get("registries", []):
+            if str(r.get("name", "")).lower() == name.lower():
+                return str(r["id"])
+        return None
 
     def health(self, pod: PodInfo) -> bool:
         if pod.url is None:

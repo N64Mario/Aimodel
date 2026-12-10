@@ -35,4 +35,4 @@ jobs:
           context: .
           file: worker/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/aimodel-worker:${{ inputs.tag || 'latest' }}
+          tags: ghcr.io/n64mario/aimodel-worker:${{ inputs.tag || 'latest' }}

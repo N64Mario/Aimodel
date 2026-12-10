@@ -37,6 +37,8 @@ class PodSpec:
     stop_at: str | None = None
     """RFC 3339 time at which the provider stops the pod by itself (last safety net)."""
     args: str | None = None
+    registry: str | None = None
+    """Provider's id of a saved registry login, for a private image."""
     data_centers: list[str] = field(default_factory=list)
 
 
@@ -78,6 +80,10 @@ class GpuProvider(Protocol):
         ...
 
     def list_pods(self) -> list[PodInfo]: ...
+    def find_registry(self, name: str) -> str | None:
+        """Id of the saved registry login called ``name`` (case ignored), or ``None``."""
+        ...
+
     def health(self, pod: PodInfo) -> bool:
         """True once the worker inside the pod answers."""
         ...
