@@ -64,7 +64,7 @@ if [[ ! -x "$ENV/bin/python" ]]; then
     --index-url https://download.pytorch.org/whl/cu121
   uv pip install -q -p "$ENV" numpy==1.23.5 scipy==1.10.1 librosa==0.9.1 numba==0.56.4 \
     llvmlite==0.39.0 soundfile av ffmpeg-python tensorboard faiss-cpu==1.7.3 scikit-learn \
-    tqdm praat-parselmouth Cython matplotlib
+    tqdm praat-parselmouth Cython "matplotlib<3.8" "setuptools<70"
   uv pip install -q -p "$ENV" pyworld==0.3.2 || uv pip install -q -p "$ENV" pyworld
   # fairseq is only for the optional parity check; it often fails to build, which is fine.
   ( "$ENV/bin/python" -m pip install -q "pip<24.1" && \
@@ -72,6 +72,23 @@ if [[ ! -x "$ENV/bin/python" ]]; then
     || echo "    (fairseq not installed: the feature parity check will be skipped)"
 fi
 PY="$ENV/bin/python"
+# RVC 2.2's load_audio uses old PyAV APIs that current PyAV (the only wheels left) rejects.
+# Override it with the plain ffmpeg decode older RVC releases used (same output: mono f32).
+if ! grep -q "AIP_FFMPEG_LOADER" "$RVC/infer/lib/audio.py"; then
+  cat >> "$RVC/infer/lib/audio.py" <<'PYEOF'
+
+
+# AIP_FFMPEG_LOADER: replaces the PyAV-based loader above.
+def load_audio(file, sr):
+    import subprocess
+
+    file = file.strip(" ").strip('"').strip("\n").strip('"').strip(" ")
+    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", file,
+           "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "1", "-ar", str(sr), "-"]
+    out = subprocess.run(cmd, capture_output=True, check=True).stdout
+    return np.frombuffer(out, np.float32).flatten()
+PYEOF
+fi
 mkdir -p "$RVC/assets/hubert" "$RVC/assets/rmvpe" "$RVC/assets/pretrained_v2"
 cp "$HUBERT" "$RVC/assets/hubert/hubert_base.pt"
 cp "$RMVPE" "$RVC/assets/rmvpe/rmvpe.pt"
