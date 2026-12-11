@@ -45,6 +45,7 @@ COPY engine ./engine
 COPY worker ./worker
 COPY tools/rvc_extract_features.py tools/rvc_make_index.py ./tools/
 RUN uv sync --frozen --no-dev --extra worker \
+ && uv run --no-sync python -c "import websockets, worker.train_server" \
  && cat worker/rvc_load_audio.txt >> /opt/rvc/infer/lib/audio.py \
  && test -f /opt/rvc/logs/mute/0_gt_wavs/mute48k.wav
 
