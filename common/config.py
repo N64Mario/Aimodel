@@ -225,6 +225,11 @@ class CloudConfig(_Section):
     """Docker image with the worker (built from worker/Dockerfile)."""
     train_image: str = "ghcr.io/n64mario/aimodel-trainer:latest"
     """Docker image that trains new voices (built from worker/Dockerfile.train)."""
+    lite_image: str = "ghcr.io/n64mario/aimodel-worker:latest-lite"
+    """Small starter image used with storage (built from worker/Dockerfile.lite)."""
+    storage_volume_id: str | None = None
+    """Runpod network volume that keeps the AI installed between sessions (fast starts)."""
+    storage_data_center: str | None = None
     registry_name: str = "ghcr"
     """Name of the Runpod "Container Registry Auth" login used to pull a private image."""
     max_session_minutes: int = Field(35, ge=5, le=240)

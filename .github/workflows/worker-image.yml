@@ -36,3 +36,9 @@ jobs:
           file: worker/Dockerfile
           # zstd layers unpack several times faster than gzip on the pod (slow first starts)
           outputs: type=image,name=ghcr.io/n64mario/aimodel-worker:${{ inputs.tag || 'latest' }},push=true,compression=zstd,compression-level=3,force-compression=true,oci-mediatypes=true
+      # small starter image for users with Runpod storage (installs the AI onto it once)
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: worker/Dockerfile.lite
+          outputs: type=image,name=ghcr.io/n64mario/aimodel-worker:${{ inputs.tag || 'latest' }}-lite,push=true,compression=zstd,compression-level=3,force-compression=true,oci-mediatypes=true

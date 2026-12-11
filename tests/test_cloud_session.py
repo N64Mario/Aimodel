@@ -430,3 +430,80 @@ def test_web_requests_name_the_app() -> None:
         srv.shutdown()
     assert (status, body) == (200, b"ok")
     assert seen == [USER_AGENT] and "urllib" not in seen[0].lower()
+
+
+def test_storage_is_tried_first_then_the_full_image_anywhere(tmp_path: Path) -> None:
+    fake = FakeProvider()
+    s, _ = _session(fake, tmp_path, storage=("vol1", "EU-RO-1", "img:lite"))
+    s.start()
+    assert _wait(lambda: s.state in ("booting", "connected"))
+    spec = fake.specs[0]
+    assert (spec.image, spec.volume_id, spec.data_centers) == ("img:lite", "vol1", ["EU-RO-1"])
+    assert spec.env["AIP_VOLUME"] == "/workspace" and s.used_storage
+    s.stop("test")
+    assert _wait(lambda: _ended(s))
+
+    # the storage's data center sold out: the normal image, any data center
+    fake2 = FakeProvider(sold_out_storage=True)
+    s2, _ = _session(fake2, tmp_path, storage=("vol1", "EU-RO-1", "img:lite"))
+    s2.start()
+    assert _wait(lambda: s2.state in ("booting", "connected"))
+    spec = fake2.specs[0]
+    assert spec.volume_id is None and spec.image == "ghcr.io/example/worker:1"
+    assert not s2.used_storage
+    s2.stop("test")
+    assert _wait(lambda: _ended(s2))
+
+
+def test_runpod_pod_body_mounts_the_storage() -> None:
+    import json
+
+    from cloud.provider import PodSpec
+    from cloud.runpod import RunpodProvider
+
+    sent: list[dict[str, Any]] = []
+
+    def transport(method: str, url: str, h: dict[str, str], body: bytes | None,
+                  t: float) -> tuple[int, dict[str, str], bytes]:  # fmt: skip
+        sent.append(json.loads(body or b"{}"))
+        return 201, {}, json.dumps({"id": "p1", "name": "n", "status": "PROVISIONING",
+                                    "cost": 1.0}).encode()  # fmt: skip
+
+    RunpodProvider("k", transport=transport).create(
+        PodSpec("n", "img", "gpu", {}, 8765, data_centers=["EU-RO-1"], volume_id="vol1")
+    )
+    assert sent[0]["mounts"] == {"network": [{"volumeId": "vol1", "path": "/workspace"}]}
+    assert sent[0]["dataCenterIds"] == ["EU-RO-1"]
+
+
+def test_storage_picks_a_data_center_with_volumes_and_good_gpus() -> None:
+    from cloud.storage import monthly_cost, pick_data_center
+
+    dcs = [
+        {
+            "id": "A",
+            "networkVolumeTypes": [],
+            "gpuAvailability": [{"id": "NVIDIA GeForce RTX 4090", "availability": "HIGH"}],
+        },
+        {
+            "id": "B",
+            "networkVolumeTypes": ["STANDARD"],
+            "gpuAvailability": [{"id": "NVIDIA L4", "availability": "MEDIUM"}],
+        },
+        {
+            "id": "C",
+            "networkVolumeTypes": ["STANDARD"],
+            "gpuAvailability": [
+                {"id": "NVIDIA GeForce RTX 4090", "availability": "LOW"},
+                {"id": "NVIDIA GeForce RTX 5090", "availability": "LOW"},
+            ],
+        },
+        {
+            "id": "D",
+            "networkVolumeTypes": ["STANDARD"],
+            "gpuAvailability": [{"id": "Some other GPU", "availability": "HIGH"}],
+        },
+    ]
+    assert pick_data_center(dcs) == "C"
+    assert pick_data_center(dcs[:1]) is None
+    assert monthly_cost() == 1.4

@@ -36,6 +36,8 @@ class CloudControl(QObject):
     plansReady = Signal(list, str)  # [GpuPlan], error text ("" = ok)
     leftoversCleaned = Signal(list)  # pod ids terminated at start-up
     keyTested = Signal(bool, str)  # works?, plain message
+    storageDone = Signal(str, str, str)  # volume id ("" = none), data center, error ("" = ok)
+    _storage = Signal(str, str, str)
     _key = Signal(bool, str)
     _event = Signal(str, dict)
     _plans = Signal(list, str)
@@ -52,6 +54,7 @@ class CloudControl(QObject):
         self._plans.connect(self.plansReady, Qt.ConnectionType.QueuedConnection)
         self._leftovers.connect(self.leftoversCleaned, Qt.ConnectionType.QueuedConnection)
         self._key.connect(self.keyTested, Qt.ConnectionType.QueuedConnection)
+        self._storage.connect(self.storageDone, Qt.ConnectionType.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
@@ -70,6 +73,10 @@ class CloudControl(QObject):
         provider = self.provider_factory()
         self.session = CloudSession(
             provider, cfg, image=cfg.image, gpu_ids=gpu_ids, registry=self.registry,
+            storage=(
+                (cfg.storage_volume_id, cfg.storage_data_center, cfg.lite_image)
+                if cfg.storage_volume_id and cfg.storage_data_center else None
+            ),
             on_event=lambda state, data: self._event.emit(state, dict(data)),
             **self.session_options,
         )  # fmt: skip
@@ -123,6 +130,34 @@ class CloudControl(QObject):
                 self._plans.emit([], f"Could not load prices: {e}")
 
         threading.Thread(target=job, name="cloud-plans", daemon=True).start()
+
+    def set_up_storage(self) -> None:
+        """Create the Runpod storage that keeps the AI installed (fast starts)."""
+
+        def job() -> None:
+            from cloud import storage
+
+            try:
+                vid, dc = storage.set_up(self.provider_factory())
+                self._storage.emit(vid, dc, "")
+            except Exception as e:
+                log.exception("storage set-up failed")
+                self._storage.emit("", "", str(e) or type(e).__name__)
+
+        threading.Thread(target=job, name="cloud-storage", daemon=True).start()
+
+    def remove_storage(self, volume_id: str) -> None:
+        def job() -> None:
+            from cloud import storage
+
+            try:
+                storage.remove(self.provider_factory(), volume_id)
+                self._storage.emit("", "", "")
+            except Exception as e:
+                log.exception("storage removal failed")
+                self._storage.emit(volume_id, "", str(e) or type(e).__name__)
+
+        threading.Thread(target=job, name="cloud-storage", daemon=True).start()
 
     def test_key(self) -> None:
         def job() -> None:
