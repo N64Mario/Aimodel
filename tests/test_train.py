@@ -96,7 +96,7 @@ def test_training_round_trip(trainer: Trainer, tmp_path: Path) -> None:
         assert c.state == "done", c.error
         assert set(c.results) == {"pth", "index"}
         assert c.results["index"].stat().st_size == 5 * 1024 * 1024  # more than one piece
-        assert trainer.finished.is_set()  # the pod may now shut down
+        assert _wait(trainer.finished.is_set, 5)  # GOT arrived: the pod may now shut down
         steps = [m["step"] for m in seen]
         assert "uploading" in steps and "training" in steps
         epochs = [m["epoch"] for m in seen if m.get("step") == "training" and m.get("epoch")]
