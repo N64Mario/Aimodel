@@ -1,0 +1,53 @@
+# Voice-training image (docs/CLOUD.md, "Training a new voice"). Build from the repo root:
+#   docker build -f worker/Dockerfile.train -t ghcr.io/n64mario/aimodel-trainer:latest .
+# Built by .github/workflows/trainer-image.yml (tag trainer-v*). Linux x86-64 + NVIDIA GPU.
+# Same steps as tools/runpod_train_voice.sh (tested 2026-12-10), baked in ahead of time.
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg git curl ca-certificates libsndfile1 \
+      build-essential \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 PYTHONUNBUFFERED=1 \
+    AIP_RVC=/opt/rvc AIP_RVC_PY=/opt/rvcenv/bin/python AIP_REPO=/app \
+    AIP_HUBERT=/opt/rvc/assets/hubert/hubert_base.pt AIP_TRAIN_DIR=/workspace/train
+
+# 1. RVC WebUI 2.2.231006's training code + its Python 3.10 env (pinned, as in the script)
+ARG RVC_TAG=2.2.231006
+RUN git clone -q --depth 1 --branch ${RVC_TAG} \
+      https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI.git /opt/rvc \
+ && rm -rf /opt/rvc/.git
+RUN uv venv -q --seed -p 3.10 /opt/rvcenv \
+ && uv pip install -q -p /opt/rvcenv torch==2.1.2 torchaudio==2.1.2 \
+      --index-url https://download.pytorch.org/whl/cu121 \
+ && uv pip install -q -p /opt/rvcenv numpy==1.23.5 scipy==1.10.1 librosa==0.9.1 numba==0.56.4 \
+      llvmlite==0.39.0 soundfile av ffmpeg-python tensorboard faiss-cpu==1.7.3 scikit-learn \
+      tqdm praat-parselmouth Cython "matplotlib<3.8" "setuptools<70" \
+ && (uv pip install -q -p /opt/rvcenv pyworld==0.3.2 || uv pip install -q -p /opt/rvcenv pyworld)
+
+# 2. models, every file checked by SHA-256
+ARG HF=https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/e6d0c1a17da07c33557852f9dfa2bd44cc75737d
+RUN set -e; cd /opt/rvc/assets; mkdir -p hubert rmvpe pretrained_v2; \
+    fetch() { curl -fsSL -o "$2" "$HF/$1" && echo "$3  $2" | sha256sum -c --quiet -; }; \
+    fetch hubert_base.pt hubert/hubert_base.pt f54b40fd2802423a5643779c4861af1e9ee9c1564dc9d32f54f20b5ffba7db96; \
+    fetch rmvpe.pt rmvpe/rmvpe.pt 6d62215f4306e3ca278246188607209f09af3dc77ed4232efdd069798c4ec193; \
+    fetch pretrained_v2/f0G48k.pth pretrained_v2/f0G48k.pth b5d51f589cc3632d4eae36a315b4179397695042edc01d15312e1bddc2b764a4; \
+    fetch pretrained_v2/f0D48k.pth pretrained_v2/f0D48k.pth 2269b73c7a4cf34da09aea99274dabf99b2ddb8a42cbfb065fb3c0aa9a2fc748
+
+# 3. our trainer server (Python 3.11, small) + the feature/index tools RVC's env runs
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md ./
+RUN uv sync --frozen --no-dev --no-install-project --extra worker
+COPY aip ./aip
+COPY common ./common
+COPY engine ./engine
+COPY worker ./worker
+COPY tools/rvc_extract_features.py tools/rvc_make_index.py ./tools/
+RUN uv sync --frozen --no-dev --extra worker \
+ && cat worker/rvc_load_audio.txt >> /opt/rvc/infer/lib/audio.py \
+ && test -f /opt/rvc/logs/mute/0_gt_wavs/mute48k.wav
+
+EXPOSE 8765
+# No restarts: when this process ends, Runpod terminates the pod (terminateOnExit).
+CMD ["uv", "run", "--no-sync", "python", "-m", "worker.train_server"]

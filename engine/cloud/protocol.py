@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import struct
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -131,3 +132,57 @@ def fit_long_side(img: npt.NDArray[np.uint8], longest: int) -> npt.NDArray[np.ui
         return img
     size = (max(2, round(w * scale)), max(2, round(h * scale)))
     return cv2.resize(img, size, interpolation=cv2.INTER_AREA)  # type: ignore[no-any-return]
+
+
+# --- voice training (role "train") -------------------------------------------------------------
+# Big files (recordings up, the trained voice down) go in pieces, each file checked by sha256:
+#   control FILE_START {key, name, size, sha256}, binary FILE pieces (pack_file), control FILE_END
+CHUNK_BYTES = 4 * 1024 * 1024
+FILE_START = "file_start"
+FILE_END = "file_end"
+PROGRESS = "progress"
+"""worker -> app: ``{"type", "step", "pct", "epoch", "epochs", "eta_s", "detail"}``"""
+DONE = "done"
+"""worker -> app: every result file has been sent: ``{"type", "files": [key, ...]}``"""
+GOT = "got"
+"""app -> worker: results received and checked; the worker may now shut the pod down."""
+START = "start"
+"""app -> worker: all recordings are up; start training."""
+
+
+def file_chunks(path: Path, chunk: int = CHUNK_BYTES) -> Iterator[bytes]:
+    with path.open("rb") as f:
+        while data := f.read(chunk):
+            yield data
+
+
+class FileReceiver:
+    """Collects one file sent in pieces into ``dest`` (written to ``dest.part`` first)."""
+
+    def __init__(self, dest: Path, size: int, sha256: str) -> None:
+        self.dest, self.size, self.sha256 = dest, int(size), str(sha256)
+        self.part = dest.with_name(dest.name + ".part")
+        self.part.parent.mkdir(parents=True, exist_ok=True)
+        self._f = self.part.open("wb")
+        self._h = hashlib.sha256()
+        self.received = 0
+
+    def add(self, data: bytes) -> None:
+        self.received += len(data)
+        if self.received > self.size:
+            self.abort()
+            raise ValueError(f"{self.dest.name}: more data than announced")
+        self._h.update(data)
+        self._f.write(data)
+
+    def finish(self) -> Path:
+        self._f.close()
+        if self.received != self.size or self._h.hexdigest() != self.sha256:
+            self.part.unlink(missing_ok=True)
+            raise ValueError(f"{self.dest.name} arrived damaged; it will be sent again")
+        self.part.replace(self.dest)
+        return self.dest
+
+    def abort(self) -> None:
+        self._f.close()
+        self.part.unlink(missing_ok=True)

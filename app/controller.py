@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from app.cloud_control import CloudControl, gpu_order
 from app.engine_process import EngineProcess
 from app.settings_store import SettingsStore
+from app.voice_training import TrainingControl
 from engine.service.shm import SharedFrame, SharedMouth
 
 log = logging.getLogger(__name__)
@@ -74,6 +75,13 @@ class Controller(QObject):
             lambda ids: self.message.emit(
                 "warning", f"A cloud GPU left running last time was stopped ({', '.join(ids)})."
             )
+        )
+        # training new voices on a cloud GPU (Voices page); shares the pod list for clean-up
+        self.training = TrainingControl(
+            store.settings.data_dir,
+            self.cloud.registry,
+            lambda: self.cloud.provider_factory(),
+            self,
         )
         self._cloud: dict[str, str] | None = None  # {"url", "token"} once the worker is up
         self._link_ok_at = 0.0
@@ -239,5 +247,6 @@ class Controller(QObject):
         self.audio.shutdown()
         self._link_timer.stop()
         self.cloud.shutdown()  # waits until the cloud GPU is confirmed stopped
+        self.training.shutdown()
         self.frame.close()
         self.mouth.close()
