@@ -148,7 +148,26 @@ class RunpodProvider:
             body["registry"] = spec.registry
         if spec.data_centers:
             body["dataCenterIds"] = spec.data_centers
+        if spec.volume_id:
+            body["mounts"] = {"network": [{"volumeId": spec.volume_id, "path": spec.volume_path}]}
         return self._pod(self._call("POST", "/pods", body, ok=(200, 201)), spec.port)
+
+    # --- storage (network volumes) -------------------------------------------------------------
+
+    def data_centers(self) -> list[dict[str, Any]]:
+        data = self._call("GET", "/catalog/datacenters?include=GPU_AVAILABILITY")
+        return list((data or {}).get("dataCenters") or [])
+
+    def volumes(self) -> list[dict[str, Any]]:
+        return list((self._call("GET", "/network-volumes") or {}).get("networkVolumes") or [])
+
+    def create_volume(self, name: str, size_gb: int, data_center: str) -> dict[str, Any]:
+        body = {"name": name, "size": size_gb, "dataCenter": data_center, "type": "STANDARD"}
+        return dict(self._call("POST", "/network-volumes", body, ok=(200, 201)))
+
+    def delete_volume(self, volume_id: str) -> None:
+        self._call("DELETE", f"/network-volumes/{urllib.parse.quote(volume_id)}",
+                   ok=(200, 202, 204))  # fmt: skip
 
     def get(self, pod_id: str) -> PodInfo:
         return self._pod(self._call("GET", f"/pods/{urllib.parse.quote(pod_id)}"))

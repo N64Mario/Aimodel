@@ -1,0 +1,22 @@
+# Small "starter" worker image (under 1 GB): only Python, uv and the code. On its first start
+# it installs the AI (torch, CUDA libraries, models) onto the user's Runpod network volume,
+# mounted at /workspace; later starts reuse that install and take a minute or two. Pulling the
+# full 9 GB image took a fresh pod 12 to over 25 minutes (2026-12-11), and Runpod has no image
+# cache we can rely on. Built by .github/workflows/worker-image.yml as :<tag>-lite.
+FROM python:3.11-slim-bookworm
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libportaudio2 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
+
+WORKDIR /app
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never PYTHONUNBUFFERED=1
+COPY pyproject.toml uv.lock README.md ./
+COPY aip ./aip
+COPY common ./common
+COPY engine ./engine
+COPY worker ./worker
+
+EXPOSE 8765
+CMD ["sh", "/app/worker/start_from_volume.sh"]

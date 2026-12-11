@@ -145,6 +145,7 @@ class CloudSession:
         *,
         image: str,
         gpu_ids: list[str],
+        storage: tuple[str, str, str] | None = None,
         registry: PodRegistry,
         on_event: OnEvent | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -158,6 +159,9 @@ class CloudSession:
         if not gpu_ids:
             raise ValueError("no GPU chosen")
         self.provider, self.cfg, self.image, self.gpu_ids = provider, cfg, image, gpu_ids
+        self.storage = storage
+        """(volume id, data center, small image) or None."""
+        self.used_storage = False
         self.registry = registry
         self.on_event = on_event or (lambda kind, data: None)
         self.clock, self.wall, self.sleep = clock, wall, sleep
@@ -256,24 +260,36 @@ class CloudSession:
         }
         registry = self.provider.find_registry(self.cfg.registry_name)
         last: ProviderError | None = None
-        for gpu in self.gpu_ids:
+        # with storage: the small image in the storage's data center first, then the full image
+        # anywhere (the storage's data center may have no suitable GPU free)
+        attempts: list[tuple[str, PodSpec]] = []
+        if self.storage is not None:
+            vol, dc, lite = self.storage
+            attempts += [(gpu, PodSpec(self.name, lite, gpu, {**env, "AIP_VOLUME": "/workspace"},
+                                       p.PORT, stop_at=rfc3339(deadline + 600),
+                                       registry=registry, data_centers=[dc], volume_id=vol))
+                         for gpu in self.gpu_ids]  # fmt: skip
+        attempts += [(gpu, PodSpec(self.name, self.image, gpu, env, p.PORT,
+                                   stop_at=rfc3339(deadline + 600), registry=registry))
+                     for gpu in self.gpu_ids]  # fmt: skip
+        for gpu, spec in attempts:
             if self._stop.is_set():
                 return
-            spec = PodSpec(self.name, self.image, gpu, env, p.PORT,
-                           stop_at=rfc3339(deadline + 600), registry=registry)  # fmt: skip
             try:
                 pod = self.provider.create(spec)
             except ProviderError as e:
                 if e.kind == "no_capacity":
                     last = e
-                    log.info("%s sold out, trying the next GPU", gpu)
+                    log.info("%s sold out%s, trying the next option", gpu,
+                             " at the storage" if spec.volume_id else "")  # fmt: skip
                     continue
                 raise
             # from here on this pod costs money: remember it before anything else can fail
             self.pod = pod
             self.created_at = self.clock()
             self.registry.add(pod.id, pod.name)
-            self._set("booting", gpu=gpu, cost_hr=pod.cost_hr)
+            self.used_storage = spec.volume_id is not None
+            self._set("booting", gpu=gpu, cost_hr=pod.cost_hr, storage=self.used_storage)
             return
         raise last or ProviderError("No GPU available right now.", "no_capacity")
 

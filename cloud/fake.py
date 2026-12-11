@@ -16,6 +16,8 @@ class FakeProvider:
         GpuPlan("NVIDIA L40S", "L40S", 48, 0.86, "LOW"),
     ])  # fmt: skip
     sold_out: set[str] = field(default_factory=set)
+    sold_out_storage: bool = False
+    """No GPU free in the storage's data center (pods with a volume are refused)."""
     create_error: ProviderError | None = None
     boot_polls: int = 2
     """``get`` returns STARTING this many times before RUNNING."""
@@ -43,7 +45,7 @@ class FakeProvider:
             self.calls.append(f"create {spec.gpu_id}")
             if self.create_error is not None:
                 raise self.create_error
-            if spec.gpu_id in self.sold_out:
+            if spec.gpu_id in self.sold_out or (self.sold_out_storage and spec.volume_id):
                 raise ProviderError("sold out", "no_capacity")
             self.specs.append(spec)
             price = next((pl.price_hr for pl in self.plan_list if pl.id == spec.gpu_id), 1.0)

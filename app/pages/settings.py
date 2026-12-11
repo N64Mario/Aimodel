@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -196,6 +197,7 @@ class SettingsPage(QWidget):
             i = self.delay.count() - 1
         self.delay.setCurrentIndex(i)
         self.max_minutes.setValue(s.cloud.max_session_minutes)
+        self._show_storage()
         if self.gpu.count() == 0:
             self.gpu.addItem(s.cloud.gpu or 'Press "Check prices"', s.cloud.gpu)
         for box, on in ((self.ai_label, s.output.ai_label),
@@ -273,7 +275,61 @@ class SettingsPage(QWidget):
         self.plans_note = muted("")
         card.body.addWidget(self.plans_note)
         self.ctl.cloud.plansReady.connect(self._plans_ready)
+        # storage: keeps the AI installed on Runpod so later starts take a minute or two
+        from cloud import storage
+
+        card.body.addWidget(QLabel("<b>Fast starts</b>"))
+        card.body.addWidget(muted(
+            "Without storage, every start downloads the AI to the rented GPU (15 to 25 minutes, "
+            "and you pay for that time). With storage, the AI stays installed on Runpod: the "
+            "first start sets it up, later starts take about 1 or 2 minutes. Storage costs about "
+            f"${storage.monthly_cost():.2f} a month on your Runpod account, used or not."
+        ))  # fmt: skip
+        srow = QHBoxLayout()
+        self.storage_state = QLabel("")
+        self.storage_state.setWordWrap(True)
+        self.storage_btn = QPushButton("")
+        self.storage_btn.clicked.connect(self._storage_clicked)
+        srow.addWidget(self.storage_state, 1)
+        srow.addWidget(self.storage_btn)
+        card.body.addLayout(srow)
+        self.ctl.cloud.storageDone.connect(self._storage_done)
         return card
+
+    def _show_storage(self, busy: str = "") -> None:
+        c = self.ctl.settings.cloud
+        on = bool(c.storage_volume_id)
+        self.storage_state.setText(
+            busy or (f"Storage is on ({c.storage_data_center})." if on else "Storage is off.")
+        )
+        self.storage_btn.setText("Remove storage" if on else "Set up storage")
+        self.storage_btn.setEnabled(not busy)
+
+    def _storage_clicked(self) -> None:
+        c = self.ctl.settings.cloud
+        if c.storage_volume_id:
+            ok = QMessageBox.question(
+                self, "Remove storage",
+                "Delete the storage on Runpod? The AI installed there is deleted (it can be set "
+                "up again later), and starts go back to 15 to 25 minutes.",
+            )  # fmt: skip
+            if ok != QMessageBox.StandardButton.Yes:
+                return
+            self._show_storage("Removing…")
+            self.ctl.cloud.remove_storage(c.storage_volume_id)
+        else:
+            self._show_storage("Setting up…")
+            self.ctl.cloud.set_up_storage()
+
+    def _storage_done(self, volume_id: str, data_center: str, error: str) -> None:
+        if not error:
+            self.ctl.change({"cloud.storage_volume_id": volume_id or None,
+                             "cloud.storage_data_center": data_center or None})  # fmt: skip
+            self.ctl.message.emit("info", "Storage is ready: the next start sets it up."
+                                  if volume_id else "Storage removed.")  # fmt: skip
+        else:
+            self.ctl.message.emit("error", f"Storage: {error}")
+        self._show_storage()
 
     def _save_key(self) -> None:
         from cloud.keys import set_runpod_key

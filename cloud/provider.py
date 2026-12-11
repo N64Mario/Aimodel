@@ -40,6 +40,9 @@ class PodSpec:
     registry: str | None = None
     """Provider's id of a saved registry login, for a private image."""
     data_centers: list[str] = field(default_factory=list)
+    volume_id: str | None = None
+    """Runpod network volume to mount (must be in the pod's data center)."""
+    volume_path: str = "/workspace"
 
 
 @dataclass(frozen=True)
