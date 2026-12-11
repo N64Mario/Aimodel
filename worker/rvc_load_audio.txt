@@ -1,0 +1,25 @@
+# AIP_FFMPEG_LOADER (appended by worker/Dockerfile.train): RVC 2.2's load_audio uses old PyAV
+# APIs that current PyAV rejects. This is the plain ffmpeg decode older RVC releases used.
+def load_audio(file, sr):
+    import subprocess
+
+    file = file.strip(" ").strip('"').strip("\n").strip('"').strip(" ")
+    cmd = [
+        "ffmpeg",
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-i",
+        file,
+        "-f",
+        "f32le",
+        "-acodec",
+        "pcm_f32le",
+        "-ac",
+        "1",
+        "-ar",
+        str(sr),
+        "-",
+    ]
+    out = subprocess.run(cmd, capture_output=True, check=True).stdout
+    return np.frombuffer(out, np.float32).flatten()

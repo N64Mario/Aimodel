@@ -482,6 +482,15 @@ failed); start-up flicker of the status; PyTorch was imported on the ONNX voice 
 - CLI: `aip voice preset save NAME --model X.onnx [--pitch N]`, `preset list`, `preset delete`,
   and `--preset NAME` on `voice process` / `voice run` (single options still override).
 
+### Train a voice from the app (2026-12-11, branch `voice-training`)
+- Voices → "Train a new voice…": pick recordings, name, Quick/Best, permission box; the app
+  rents a Runpod GPU, uploads, shows progress/cost/time left, downloads the voice, stops the
+  GPU and imports + selects the voice. Details and safety nets: docs/CLOUD.md "Training".
+- New: `app/voice_training.py`, `engine/cloud/train_client.py`, `worker/train_server.py`,
+  `worker/train_pipeline.py`, `worker/Dockerfile.train`, `.github/workflows/trainer-image.yml`,
+  `tests/test_train.py` (11 tests). 238 tests pass, ruff + mypy clean.
+- Not yet run for real: needs the trainer image built and the owner's Runpod key.
+
 ## Waiting on the owner
 
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).

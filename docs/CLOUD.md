@@ -117,13 +117,46 @@ character's lip sync there (one shared mouth mailbox), exactly like on the deskt
 - `tests/test_app.py`: Go live on the cloud rents first, then starts the engines with the
   link; Stop and closing the app both terminate the pod; no key gives a clear message.
 
+## Training a new voice (Voices → "Train a new voice…")
+
+The owner picks recordings of one person (10–30 min ideal, 3 min minimum, 60 max), names the
+voice, ticks the permission box and presses Start training. The app rents a GPU with the same
+`CloudSession` as live mode, so every safety net above applies, with these changes
+(`app/voice_training.py`, `training_config`):
+
+- Image `cloud.train_image` = `ghcr.io/n64mario/aimodel-trainer` (`worker/Dockerfile.train`,
+  built by `.github/workflows/trainer-image.yml` on a `trainer-v*` tag). Same registry login.
+- Time limit from the estimate (1.6 × expected + 20 min, 60–240 min). Runpod `stopAt` = limit
+  + 12 min as before.
+- The connection may drop for up to 10 min: training carries on, the app reconnects and picks
+  up the progress (no new upload). The pod's watchdog ends everything if the app never returns.
+- Recordings go up in 4 MB pieces, each file checked by SHA-256 (`FILE_START`/`FILE`/`FILE_END`);
+  the voice (`.pth` + `.index`) comes back the same way. Then the app sends `GOT`, the trainer
+  exits, Runpod deletes the pod, and the app also terminates it and confirms. No volume: the
+  recordings are gone with the pod.
+- On the pod (`worker/train_server.py`, `worker/train_pipeline.py`): exactly the steps of
+  `tools/runpod_train_voice.sh` (RVC 2.2.231006 slicing, RMVPE pitch, our HuBERT features,
+  48k v2 training from the pretrained f0G48k/f0D48k, faiss index). Every model file is
+  SHA-256-checked when the image is built.
+- Back on the PC the voice is imported like a hand-imported `.pth` (ONNX conversion) and
+  selected. The downloaded files stay in `data/training/<time>/` (personal data, not in git).
+- Quality: Quick = 100 rounds, Best = 200 rounds (what trained the owner's voice).
+  Estimate on an RTX 4090: ~12 min setup + 0.36 s per round per minute of audio.
+
+Tests (`tests/test_train.py`, no money): the real trainer server on localhost with a pretend
+training step; upload/download in pieces, damaged pieces, wrong token, bad files, reconnect
+mid-training without a new upload, a failed training, cancel, and the app flow from renting to
+"ready" with a pretend Runpod, checking the GPU is always stopped.
+
 ## Not done yet (needs the owner)
 
 1. **Build the worker image**: run the "Build cloud worker image" workflow on GitHub (it
    pushes `ghcr.io/n64mario/aimodel-worker`). The image is private by default: either make it
    public or add a GitHub token under Runpod → Settings → Container Registry Auth (then the
    pod needs `containerRegistryAuthId`, not wired yet).
-2. **First real test on Runpod** (about $0.50–1): the owner pastes their Runpod API key in
+2. **Build the trainer image** (push a `trainer-v*` tag) and run the first real training
+   from the app (~$0.70 for 35 min of audio on an RTX 4090).
+3. **First real test on Runpod** (about $0.50–1): the owner pastes their Runpod API key in
    Settings → Cloud, picks a card, chooses Run on → Cloud GPU and presses Go live. Check: the
    WebSocket works through Runpod's HTTPS proxy (not documented by Runpod), the delay, the cost
    shown vs the Runpod bill, and that the pod is gone afterwards on runpod.io.
