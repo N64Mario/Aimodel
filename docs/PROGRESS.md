@@ -503,6 +503,17 @@ failed); start-up flicker of the status; PyTorch was imported on the ONNX voice 
 - `common/protect.py`: AES-256-GCM locked model files, decrypted in memory only (not in use yet).
 - 254 tests pass, ruff + mypy (Windows and Linux) clean.
 
+### Phase 7 "Pro mode": multi-photo character (2026-12-11, branch `multi-photo`)
+- Offline check first (tools/multi_photo_test.py, owner saw the pictures and a 3-second video):
+  swapping whole pictures jumped and showed a seam. The fix keeps the main photo's head pose,
+  place and size, lines the extra face up with the main one (landmarks) and blends only the
+  face; switching fades over 0.33 s, and only when another photo is 8 degrees closer.
+- engine/avatar/liveportrait/multi_photo.py; settings avatar.extra_images / extra_fade_s /
+  extra_margin_deg; Characters page "Extra photos (Pro)" (up to 6, kept in `<name>.extras/`);
+  uploaded to the cloud worker as extra_0..5 (needs a new worker image, worker-v5).
+- Cost: while an extra photo shows, the face networks run twice per frame plus two face-landmark
+  passes on 256 px crops. To measure on a real GPU.
+
 ## Waiting on the owner
 
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).

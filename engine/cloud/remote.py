@@ -213,6 +213,8 @@ def cloud_files(s: Any, role: str) -> dict[str, Path]:
     if role == "video":
         if s.avatar.character_image is not None:
             files["character"] = Path(s.avatar.character_image)
+        for i, extra in enumerate(s.avatar.extra_images):  # Pro: extra photos (multi_photo.py)
+            files[f"extra_{i}"] = Path(extra)
         if s.output.background_path is not None:
             files["background"] = Path(s.output.background_path)
     elif uses_voice_model(s.audio):

@@ -47,6 +47,11 @@ You can open the guide again any time: **Settings → Getting-started guide**.
 - **Adding a character:** add a clear, **front-facing photo** of the character, with even light
   and the face not covered.
 - **The photo check:** the app checks the photo and tells you if something could look bad.
+- **Extra photos (Pro):** select a character and press **Add photos…** in the "Extra photos" box.
+  Add up to 6 more photos of the same character, with the head turned left or right or looking
+  down: same person, same clothes and light. When you turn that way, the matching photo is
+  faded in, so the face looks more natural. This needs a stronger graphics card, because the
+  face is drawn twice while an extra photo is in use.
 
 ### Voices
 - **Import a voice (.pth):** adds a voice someone trained for you. It takes about a minute.

@@ -143,6 +143,13 @@ class TrackingConfig(_Section):
 class AvatarConfig(_Section):
     renderer: Literal["debug", "liveportrait"] = "debug"
     character_image: Path | None = None
+    extra_images: list[Path] = Field(default_factory=list, max_length=6)
+    """Pro: more photos of the same character (head turned, looking down, ...). When the user
+    turns towards one of them, its face is faded in: more natural than stretching the main photo."""
+    extra_fade_s: float = Field(0.33, ge=0.0, le=2.0)
+    """How long switching to or from an extra photo fades."""
+    extra_margin_deg: float = Field(8.0, ge=0.0, le=45.0)
+    """An extra photo takes over only when it's this many degrees closer than the current one."""
     device: str = "cuda"
     fp16: bool | None = None
     """None = automatic (on for RTX 20xx and newer)."""

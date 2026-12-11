@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from common.config import Settings
@@ -44,7 +45,9 @@ def make_renderer(s: Settings, *, mouth: MouthSignal | None = None, profile: boo
     )
     if s.avatar.lip_sync == "off":
         mouth = None
-    return LivePortraitRenderer(net, char, s.avatar, background=bg, mouth=mouth, profile=profile)
+    extras = [p for p in s.avatar.extra_images if Path(p).exists()]
+    return LivePortraitRenderer(net, char, s.avatar, background=bg, mouth=mouth, profile=profile,
+                                extras=extras, models_dir=s.paths.models)  # fmt: skip
 
 
 def renderer_device(renderer: Any) -> str:
