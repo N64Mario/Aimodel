@@ -491,6 +491,18 @@ failed); start-up flicker of the status; PyTorch was imported on the ONNX voice 
   `tests/test_train.py` (11 tests). 238 tests pass, ruff + mypy clean.
 - Not yet run for real: needs the trainer image built and the owner's Runpod key.
 
+### Phase 9 packaging + Phase 7 encryption (2026-12-11, branch `phase9-packaging`)
+- Owner's choices: small installer + download on first start; crash reports stay on the PC
+  (user sends them); encryption built now, switched on with licences (Phase 8); "Pro mode" =
+  multi-photo character (prototype + offline quality check first).
+- Installer (`installer/`, docs/PACKAGING.md): Inno Setup, per-user, 33 MB; Python set up at
+  install; `launcher.pyw` downloads the AI parts with a progress window on the first start.
+  Tested end to end in a test folder on this PC. Built in GitHub Actions (`installer.yml`).
+- Getting-started guide (`app/first_run.py`), problem reports (`app/crash.py`), user guide
+  (docs/USER_GUIDE.md), app icon, warning when quitting during a voice training.
+- `common/protect.py`: AES-256-GCM locked model files, decrypted in memory only (not in use yet).
+- 254 tests pass, ruff + mypy (Windows and Linux) clean.
+
 ## Waiting on the owner
 
 1. ~~Install VB-Audio Virtual Cable~~ done 2026-12-10 (CABLE Input/Output OK).

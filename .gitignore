@@ -50,3 +50,7 @@ results.tgz
 teambot/config.json
 teambot/*.config.json
 teambot/runtime/
+
+# installer build output
+installer/stage/
+installer/output/

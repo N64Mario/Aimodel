@@ -20,7 +20,7 @@ tracking = ["mediapipe>=0.10.14"]
 # RVC voice model: torch (+ scipy for resampling, faiss for the optional .index search).
 voice = ["sounddevice>=0.5", "onnxruntime-gpu>=1.19", "torch>=2.7", "scipy>=1.13", "faiss-cpu>=1.8",
          "onnx>=1.17", "onnxscript>=0.2"]
-app = ["PySide6>=6.7", "keyring>=25", "soundfile>=0.12"]
+app = ["PySide6>=6.7", "keyring>=25", "soundfile>=0.12", "cryptography>=43"]
 avatar = ["torch>=2.7", "torchvision>=0.22", "scipy>=1.13"]
 # Cloud mode: the app and the worker talk over a WebSocket (Runpod pods have no UDP, see
 # docs/CLOUD.md), so WebRTC/aiortc is not used.

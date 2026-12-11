@@ -10,6 +10,7 @@ import hashlib
 import logging
 import os
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -151,8 +152,17 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def ensure_model(name: str, models_dir: Path, *, timeout_s: float = 60.0) -> Path:
-    """Return the local path of a model, downloading and verifying it if needed."""
+def ensure_model(
+    name: str,
+    models_dir: Path,
+    *,
+    timeout_s: float = 60.0,
+    on_progress: Callable[[int, int | None], None] | None = None,
+) -> Path:
+    """Return the local path of a model, downloading and verifying it if needed.
+
+    ``on_progress(bytes_done, bytes_total_or_None)`` is called while downloading.
+    """
     spec = MODELS[name]
     dest = models_dir / spec.filename
     if dest.exists() and sha256_file(dest) == spec.sha256:
@@ -163,8 +173,15 @@ def ensure_model(name: str, models_dir: Path, *, timeout_s: float = 60.0) -> Pat
     log.info("Downloading model %s", spec.name)
     try:
         with urllib.request.urlopen(spec.url, timeout=timeout_s) as resp, tmp.open("wb") as f:
+            headers = getattr(resp, "headers", None)
+            length = headers.get("Content-Length") if headers is not None else None
+            total = int(length) if length and length.isdigit() else None
+            done = 0
             while chunk := resp.read(1 << 20):
                 f.write(chunk)
+                done += len(chunk)
+                if on_progress is not None:
+                    on_progress(done, total)
         digest = sha256_file(tmp)
         if digest != spec.sha256:
             raise ModelIntegrityError(
