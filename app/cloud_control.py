@@ -17,7 +17,7 @@ from typing import Any
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from cloud.provider import GpuPlan, ProviderError
-from cloud.session import CloudSession, PodRegistry, cleanup_leftovers
+from cloud.session import CloudSession, PodRegistry, check_key, cleanup_leftovers
 from common.config import CloudConfig
 
 log = logging.getLogger(__name__)
@@ -35,6 +35,8 @@ class CloudControl(QObject):
     tick = Signal(float, float)  # cost so far (USD), seconds left
     plansReady = Signal(list, str)  # [GpuPlan], error text ("" = ok)
     leftoversCleaned = Signal(list)  # pod ids terminated at start-up
+    keyTested = Signal(bool, str)  # works?, plain message
+    _key = Signal(bool, str)
     _event = Signal(str, dict)
     _plans = Signal(list, str)
     _leftovers = Signal(list)
@@ -49,6 +51,7 @@ class CloudControl(QObject):
         self._event.connect(self._on_event, Qt.ConnectionType.QueuedConnection)
         self._plans.connect(self.plansReady, Qt.ConnectionType.QueuedConnection)
         self._leftovers.connect(self.leftoversCleaned, Qt.ConnectionType.QueuedConnection)
+        self._key.connect(self.keyTested, Qt.ConnectionType.QueuedConnection)
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
@@ -120,6 +123,19 @@ class CloudControl(QObject):
                 self._plans.emit([], f"Could not load prices: {e}")
 
         threading.Thread(target=job, name="cloud-plans", daemon=True).start()
+
+    def test_key(self) -> None:
+        def job() -> None:
+            try:
+                ok, msg = check_key(self.provider_factory())
+            except ProviderError as e:
+                ok, msg = False, str(e)
+            except Exception as e:
+                log.exception("key test failed")
+                ok, msg = False, f"Could not test the key: {type(e).__name__}"
+            self._key.emit(ok, msg)
+
+        threading.Thread(target=job, name="cloud-key-test", daemon=True).start()
 
     def cleanup_async(self) -> None:
         """Terminate our pods left over from a crash (needs a saved key; quiet otherwise)."""

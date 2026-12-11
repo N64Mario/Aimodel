@@ -373,3 +373,17 @@ def test_missing_key_is_a_clear_error() -> None:
     with pytest.raises(ProviderError) as e:
         RunpodProvider("")
     assert e.value.kind == "auth"
+
+
+def test_key_check_says_plainly_whether_the_key_works() -> None:
+    from cloud.session import check_key
+
+    ok, msg = check_key(FakeProvider())
+    assert ok and "works" in msg
+
+    class NoAccess(FakeProvider):
+        def list_pods(self) -> list[Any]:
+            raise ProviderError("bad key", "auth")
+
+    ok, msg = check_key(NoAccess())
+    assert not ok and "Read/Write" in msg

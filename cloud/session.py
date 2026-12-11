@@ -117,6 +117,20 @@ def cleanup_leftovers(provider: GpuProvider, registry: PodRegistry) -> list[str]
     return done
 
 
+def check_key(provider: GpuProvider) -> tuple[bool, str]:
+    """Try a saved key without spending money: read the GPU list and the account's pods."""
+    try:
+        plans = provider.plans()
+        provider.list_pods()
+    except ProviderError as e:
+        if e.kind == "auth":
+            return False, ("Runpod didn't accept this key, or it can't see pods. Make a new key "
+                           "with Read/Write access to Pods.")  # fmt: skip
+        return False, str(e)
+    free = sum(1 for pl in plans if pl.available)
+    return True, f"The key works. {free} suitable graphics card types are available right now."
+
+
 def rfc3339(t: float) -> str:
     return dt.datetime.fromtimestamp(t, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 

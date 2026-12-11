@@ -117,6 +117,15 @@ character's lip sync there (one shared mouth mailbox), exactly like on the deskt
 - `tests/test_app.py`: Go live on the cloud rents first, then starts the engines with the
   link; Stop and closing the app both terminate the pod; no key gives a clear message.
 
+## Clients use their own Runpod key
+
+Each client pastes their own Runpod **API key** (not an SSH key) in Settings → Cloud GPU, with
+first-time steps on the card, and presses Test key (`cloud.session.check_key`: reads the GPU
+list and the account's pods, no money spent). Decision 2026-12-11: both images
+(`aimodel-worker`, `aimodel-trainer`) are made **public** on GHCR, so clients need no registry
+login; `find_registry` finds none and the pod pulls the public image. The images hold code
+only, no keys or personal data.
+
 ## Training a new voice (Voices → "Train a new voice…")
 
 The owner picks recordings of one person (10–30 min ideal, 3 min minimum, 60 max), names the
