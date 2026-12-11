@@ -204,11 +204,22 @@ class SettingsPage(QWidget):
     def _cloud_card(self) -> Card:
         card = Card("Cloud GPU (Runpod)")
         card.body.addWidget(muted(
-            "No strong graphics card? Rent one by the minute: pick \"Cloud GPU\" in the Studio. "
-            "You pay Runpod directly (about $0.70 an hour for an RTX 4090). The app always "
-            "stops the GPU when you press Stop or close the app, and by itself at the time "
-            "limit below."
+            "No strong graphics card? Rent one by the minute with your own Runpod account: "
+            "pick \"Cloud GPU\" in the Studio, or train a voice on the Voices page. You pay "
+            "Runpod directly (about $0.70 an hour for an RTX 4090). The app always stops the "
+            "GPU when you press Stop or close the app, and by itself at the time limit below."
         ))  # fmt: skip
+        steps = QLabel(
+            "<b>First time?</b> 1. Make an account on "
+            '<a href="https://www.runpod.io/">runpod.io</a> and add credit ($10 is plenty to '
+            "start). 2. Open "
+            '<a href="https://console.runpod.io/user/settings">Settings → API Keys</a>, press '
+            "Create API Key, give it <b>Read/Write</b> access, and copy it. 3. Paste it below "
+            "and press Save key, then Test key. (It is an <b>API key</b>, not an SSH key.)"
+        )
+        steps.setWordWrap(True)
+        steps.setOpenExternalLinks(True)
+        card.body.addWidget(steps)
         self.key_state = QLabel("")
         card.body.addWidget(self.key_state)
         row = QHBoxLayout()
@@ -217,16 +228,23 @@ class SettingsPage(QWidget):
         self.key_edit.setPlaceholderText("Paste your Runpod API key here")
         save = QPushButton("Save key")
         save.clicked.connect(self._save_key)
+        self.test_btn = QPushButton("Test key")
+        self.test_btn.clicked.connect(self._test_key)
         remove = QPushButton("Remove key")
         remove.clicked.connect(self._remove_key)
         row.addWidget(self.key_edit, 1)
         row.addWidget(save)
+        row.addWidget(self.test_btn)
         row.addWidget(remove)
         card.body.addLayout(row)
+        self.key_result = QLabel("")
+        self.key_result.setWordWrap(True)
+        card.body.addWidget(self.key_result)
         card.body.addWidget(muted(
-            "Get a key on runpod.io → Settings → API Keys. It is kept in the Windows "
-            "credential store, never in files or logs."
+            "The key stays on this PC in the Windows credential store, never in files or logs. "
+            "Each person uses their own key and pays for their own use."
         ))  # fmt: skip
+        self.ctl.cloud.keyTested.connect(self._key_tested)
         form = QFormLayout()
         gpu_row = QHBoxLayout()
         self.gpu = QComboBox()
@@ -266,6 +284,7 @@ class SettingsPage(QWidget):
             return
         self.ctl.message.emit("info", "Runpod key saved.")
         self._show_key()
+        self._test_key()
         self._load_plans()
 
     def _remove_key(self) -> None:
@@ -275,12 +294,24 @@ class SettingsPage(QWidget):
         self._show_key()
         self.ctl.message.emit("info", "Runpod key removed from this PC.")
 
+    def _test_key(self) -> None:
+        self.key_result.setText("Testing the key…")
+        self.test_btn.setEnabled(False)
+        self.ctl.cloud.test_key()
+
+    def _key_tested(self, ok: bool, msg: str) -> None:
+        self.test_btn.setEnabled(True)
+        self.key_result.setText(("✔ " if ok else "✖ ") + msg)
+
     def _show_key(self) -> None:
         from cloud.keys import get_runpod_key, masked
 
         key = get_runpod_key()
         self.key_state.setText(f"Runpod key: {masked(key)}")
         self.check_prices.setEnabled(bool(key))
+        self.test_btn.setEnabled(bool(key))
+        if not key:
+            self.key_result.setText("")
 
     def _load_plans(self) -> None:
         self.plans_note.setText("Checking prices…")
