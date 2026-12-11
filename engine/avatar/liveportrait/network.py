@@ -92,6 +92,8 @@ class LivePortraitNet:
         self.fp16 = supports_fast_fp16(self.device) if fp16 is None else fp16
         self.cuda_graphs = cuda_graphs and self.device.type == "cuda" and not compile
         self._warp_graph: _Graphed | None = None
+        self._warp_graphs: dict[tuple[Any, ...], _Graphed] = {}
+        """One recorded graph per source photo (multi-photo characters use a few)."""
         # Weights stay fp32; fp16 runs through autocast like upstream LivePortrait, which keeps
         # precision-sensitive ops (softmax, gaussian heatmaps, grid_sample) in fp32.
         self.dtype = torch.float32
@@ -197,10 +199,15 @@ class LivePortraitNet:
         if self.cuda_graphs:
             key = (feature.data_ptr(), x_s.data_ptr(), tuple(x_d.shape))
             if self._warp_graph is None or self._warp_graph.key != key:
+                self._warp_graph = self._warp_graphs.get(key)
+            if self._warp_graph is None:
                 try:
                     self._warp_graph = _Graphed(
                         lambda d: self._warp_decode(feature, x_s, d), x_d, key
                     )
+                    if len(self._warp_graphs) >= 8:  # a new character: drop the old ones
+                        self._warp_graphs.clear()
+                    self._warp_graphs[key] = self._warp_graph
                 except RuntimeError:
                     log.warning("CUDA graph capture failed; running without", exc_info=True)
                     self.cuda_graphs = False

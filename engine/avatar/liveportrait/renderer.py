@@ -38,6 +38,7 @@ from engine.avatar.liveportrait.motion import (
     relative_keypoints,
     transform_keypoints,
 )
+from engine.avatar.liveportrait.multi_photo import ExtraPhotos, load_extra
 from engine.avatar.liveportrait.network import LivePortraitNet
 from engine.avatar.mouth import MouthSignal, lip_target
 from engine.io.frames import Frame, Image
@@ -81,6 +82,8 @@ class LivePortraitRenderer:
         background: Image | None = None,
         mouth: MouthSignal | None = None,
         profile: bool = False,
+        extras: list[Path] | None = None,
+        models_dir: Path | None = None,
     ) -> None:
         import cv2
 
@@ -168,13 +171,28 @@ class LivePortraitRenderer:
         self._lost_since: float | None = None
         self._recalibrate = True
         self.timings_ms: dict[str, float] = {}
-        log.info("character ready: canvas %dx%d", w, h)
+        self._drv: KpInfo | None = None
+        self._lip: torch.Tensor | None = None
+        self._eye: torch.Tensor | None = None
+
+        # --- Pro: extra photos of the same character (multi_photo.py) ---
+        self.extras: ExtraPhotos | None = None
+        if extras and models_dir is not None:
+            loaded = [load_extra(net, p, models_dir, h) for p in extras]
+            sources = [sc for sc in loaded if sc is not None]
+            if sources:
+                self.extras = ExtraPhotos(net, self.src, sources, models_dir,
+                                          cfg.extra_fade_s, cfg.extra_margin_deg)  # fmt: skip
+        log.info("character ready: canvas %dx%d%s", w, h,
+                 f", {len(self.extras.sources)} extra photo(s)" if self.extras else "")  # fmt: skip
 
     # -- public ------------------------------------------------------------------------------
 
     def recalibrate(self) -> None:
         """Use the next frame as the neutral pose (user looks straight at the camera)."""
         self._recalibrate = True
+        if self.extras is not None:
+            self.extras.reset()
 
     def render(self, frame: Frame, track: TrackingResult, hud: list[str] | None = None) -> Image:
         t0 = now_ms()
@@ -187,6 +205,12 @@ class LivePortraitRenderer:
         else:
             face = self.net.warp_decode(self.f_s, self.x_s, x_d)
             self._mark("warp_decode", t0)
+            if self.extras is not None and self._drv is not None and self.drv0 is not None:
+                face = self.extras.apply(face, self._drv, self.drv0, t_ms=frame.t_capture_ms,
+                                         pose_strength=self.cfg.pose_strength,
+                                         stitching=self.cfg.stitching, lip=self._lip,
+                                         eye=self._eye)  # fmt: skip
+                self._mark("extra_photo", t0)
             img = self.composer.compose(face)
         self._mark("compose", t0)
         if hud:
@@ -251,14 +275,17 @@ class LivePortraitRenderer:
             drv = info.with_params(np.concatenate([p[:_POSE_PARAMS], exp]))
 
         x_d = relative_keypoints(self.src, drv, self.drv0, pose_strength=self.cfg.pose_strength)
+        self._drv, self._lip, self._eye = drv, None, None
         if self.cfg.lip_sync != "off" and self.mouth is not None:
             voice = self.mouth.openness(frame)
             if voice is not None:  # before stitching, as in LivePortrait's own retargeting
-                x_d = x_d + self._lip_delta(lip_open_ratio(pts), voice)
+                self._lip = self._lip_delta(lip_open_ratio(pts), voice)
+                x_d = x_d + self._lip
         if self.cfg.stitching:
             x_d = self.net.stitch(self.x_s, x_d)
         if self.cfg.eye_retarget:
-            x_d = x_d + self._eye_delta(pts)
+            self._eye = self._eye_delta(pts)
+            x_d = x_d + self._eye
         self._last_xd = x_d
         return x_d
 
@@ -283,6 +310,8 @@ class LivePortraitRenderer:
         """Ease the last pose back to neutral instead of freezing or snapping."""
         if self._last_xd is None:
             return None
+        # an extra photo fades out (its face is drawn at the neutral pose meanwhile)
+        self._drv, self._lip, self._eye = self.drv0, None, None
         if self._lost_since is None:
             self._lost_since = t_ms
         ease = self.cfg.lost_face_ease_s * 1000

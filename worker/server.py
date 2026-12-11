@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import http
 import logging
+import re
 import shutil
 import threading
 from pathlib import Path
@@ -34,11 +35,18 @@ FILE_SETTINGS = {
 }
 
 
+EXTRA_RE = re.compile(r"extra_[0-5]")
+"""The character's extra photos (Pro), uploaded as extra_0 .. extra_5."""
+
+
 def apply_files(settings: dict[str, Any], files: dict[str, Path]) -> dict[str, Any]:
     """Point the settings at the uploaded copies (the app's paths don't exist on the pod)."""
     out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in settings.items()}
+    extras = sorted((k for k in files if EXTRA_RE.fullmatch(k)), key=lambda k: int(k[6:]))
+    if extras or "extra_images" in out.get("avatar", {}):
+        out.setdefault("avatar", {})["extra_images"] = [str(files[k]) for k in extras]
     for key, path in files.items():
-        if not FILE_SETTINGS[key]:
+        if EXTRA_RE.fullmatch(key) or not FILE_SETTINGS[key]:
             continue
         section, field = FILE_SETTINGS[key].split(".")
         out.setdefault(section, {})[field] = str(path)
@@ -150,7 +158,7 @@ class WorkerServer:
         paths: dict[str, Path] = {}
         missing: dict[str, str] = {}
         for key, info in wanted.items():
-            if key not in FILE_SETTINGS:
+            if key not in FILE_SETTINGS and not EXTRA_RE.fullmatch(key):
                 raise ValueError(f"unknown file {key!r}")
             sha = str(info["sha256"])
             if not all(c in "0123456789abcdef" for c in sha) or len(sha) != 64:

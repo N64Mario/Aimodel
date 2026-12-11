@@ -29,6 +29,7 @@ from app.controller import Controller
 from app.widgets import Card, muted
 
 THUMB = QSize(150, 190)
+EXTRA_THUMB = QSize(60, 76)
 IMAGE_FILTER = "Pictures (*.png *.jpg *.jpeg *.webp *.bmp)"
 
 
@@ -91,6 +92,32 @@ class CharactersPage(QWidget):
         self.check_card.body.addWidget(self.check_text)
         side.addWidget(self.check_card)
 
+        # Pro: extra photos of the same character (engine/avatar/liveportrait/multi_photo.py)
+        self.extras_card = Card("Extra photos (Pro)")
+        self.extras_card.body.addWidget(muted(
+            "Optional: more photos of the same character with the head turned left or right, "
+            "or looking down. When you turn that way, the matching photo is used: the face "
+            "looks more natural. Same person, same clothes and light, one face per photo."
+        ))  # fmt: skip
+        self.extras_list = QListWidget()
+        self.extras_list.setViewMode(QListView.ViewMode.IconMode)
+        self.extras_list.setIconSize(EXTRA_THUMB)
+        self.extras_list.setGridSize(QSize(EXTRA_THUMB.width() + 10, EXTRA_THUMB.height() + 10))
+        self.extras_list.setMovement(QListView.Movement.Static)
+        self.extras_list.setFixedHeight(EXTRA_THUMB.height() * 2 + 30)
+        self.extras_list.currentItemChanged.connect(lambda *_: self._extras_buttons())
+        self.extras_card.body.addWidget(self.extras_list)
+        row = QHBoxLayout()
+        self.add_extra_btn = QPushButton("Add photos…")
+        self.add_extra_btn.clicked.connect(self._add_extras)
+        self.del_extra_btn = QPushButton("Remove")
+        self.del_extra_btn.clicked.connect(self._remove_extra)
+        row.addWidget(self.add_extra_btn)
+        row.addStretch(1)
+        row.addWidget(self.del_extra_btn)
+        self.extras_card.body.addLayout(row)
+        side.addWidget(self.extras_card)
+
         bg = Card("Background")
         bg.body.addWidget(muted("Replace what is behind the character."))
         self.bg_group = QButtonGroup(self)
@@ -151,6 +178,7 @@ class CharactersPage(QWidget):
         path = self._selected()
         self.use_btn.setEnabled(path is not None)
         self.del_btn.setEnabled(path is not None)
+        self._show_extras()
         if path is None:
             self.check_text.setText("Add a character to start.")
             return
@@ -210,8 +238,9 @@ class CharactersPage(QWidget):
                 "This picture didn't pass the check. Please pick another.",
             )
             return
-        if self.ctl.change({"avatar.renderer": "liveportrait",
-                            "avatar.character_image": str(path)}):  # fmt: skip
+        extras = [str(p) for p in library.extra_photos(path)]
+        if self.ctl.change({"avatar.renderer": "liveportrait", "avatar.character_image": str(path),
+                            "avatar.extra_images": extras}):  # fmt: skip
             self.refresh()
 
     def _remove(self) -> None:
@@ -227,9 +256,75 @@ class CharactersPage(QWidget):
             return
         s = self.ctl.settings
         if s.avatar.character_image and Path(s.avatar.character_image) == path:
-            self.ctl.change({"avatar.renderer": "debug", "avatar.character_image": None})
+            self.ctl.change({"avatar.renderer": "debug", "avatar.character_image": None,
+                             "avatar.extra_images": []})  # fmt: skip
         library.remove_file(s.paths.characters, path)
         self.refresh()
+
+    # --- extra photos (Pro) -------------------------------------------------------------------
+
+    def _show_extras(self) -> None:
+        path = self._selected()
+        self.extras_list.clear()
+        for f in library.extra_photos(path) if path else []:
+            item = QListWidgetItem(thumbnail(f, EXTRA_THUMB), "")
+            item.setData(Qt.ItemDataRole.UserRole, str(f))
+            item.setToolTip(f.name)
+            self.extras_list.addItem(item)
+        self._extras_buttons()
+
+    def _extras_buttons(self) -> None:
+        path = self._selected()
+        full = path is not None and len(library.extra_photos(path)) >= library.MAX_EXTRAS
+        self.add_extra_btn.setEnabled(path is not None and not full)
+        self.del_extra_btn.setEnabled(self.extras_list.currentItem() is not None)
+
+    def _sync_extras(self, path: Path) -> None:
+        """If this character is in use, the engine picks up its extra photos."""
+        s = self.ctl.settings
+        if s.avatar.character_image and Path(s.avatar.character_image) == path:
+            self.ctl.change({"avatar.extra_images": [str(p) for p in library.extra_photos(path)]})
+
+    def _add_extras(self) -> None:
+        path = self._selected()
+        if path is None:
+            return
+        files, _ = QFileDialog.getOpenFileNames(self, "Add extra photos", "", IMAGE_FILTER)
+        models = self.ctl.settings.paths.models
+        for f in files:
+            try:
+                added = library.add_extra(path, Path(f))
+            except (ValueError, OSError) as e:
+                QMessageBox.warning(self, "Could not add", str(e))
+                break
+            self._check_extra(path, added, models)
+        self._show_extras()
+        self._sync_extras(path)
+
+    def _check_extra(self, character: Path, photo: Path, models: Path) -> None:
+        """An extra photo needs exactly one face; otherwise it's taken out again."""
+
+        def done(issues: Any) -> None:
+            bad = [i for i in issues if i.get("code") in library.EXTRA_BLOCKING]
+            if not bad:
+                return
+            library.remove_extra(character, photo)
+            if self._selected() == character:
+                self._show_extras()
+            self._sync_extras(character)
+            QMessageBox.warning(self, "Photo not added",
+                                f"{photo.name}: {bad[0].get('message')}")  # fmt: skip
+
+        jobs.run(lambda: tasks.check_character(photo, models), done, lambda *_: None)
+
+    def _remove_extra(self) -> None:
+        path = self._selected()
+        item = self.extras_list.currentItem()
+        if path is None or item is None:
+            return
+        library.remove_extra(path, Path(item.data(Qt.ItemDataRole.UserRole)))
+        self._show_extras()
+        self._sync_extras(path)
 
     # --- background ------------------------------------------------------------------------
 

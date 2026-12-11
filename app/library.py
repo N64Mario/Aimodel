@@ -55,6 +55,9 @@ def remove_file(folder: Path, path: Path) -> None:
         raise ValueError(f"{path} is not in {folder}")
     path.unlink(missing_ok=True)
     path.with_suffix(".check.json").unlink(missing_ok=True)
+    extras = extras_dir(path)
+    if extras.is_dir() and extras.parent == folder.resolve():
+        shutil.rmtree(extras, ignore_errors=True)
 
 
 # --- characters ---------------------------------------------------------------------------
@@ -66,6 +69,36 @@ def characters(folder: Path) -> list[Path]:
 
 def backgrounds(folder: Path) -> list[Path]:
     return _images(folder)
+
+
+# --- extra photos of a character (Pro, engine/avatar/liveportrait/multi_photo.py) -------------
+
+MAX_EXTRAS = 6
+EXTRA_BLOCKING = {"no_face", "many_faces"}
+"""An extra photo may look sideways or down (that's the point); it just needs one face."""
+
+
+def extras_dir(character: Path) -> Path:
+    """``Anna.png`` keeps its extra photos in ``Anna.extras/`` next to it."""
+    return character.with_name(f"{character.stem}.extras")
+
+
+def extra_photos(character: Path) -> list[Path]:
+    folder = extras_dir(character)
+    if not folder.is_dir():
+        return []
+    files = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_TYPES]
+    return sorted(files, key=lambda f: (f.stat().st_mtime, f.name))[:MAX_EXTRAS]
+
+
+def add_extra(character: Path, src: Path) -> Path:
+    if len(extra_photos(character)) >= MAX_EXTRAS:
+        raise ValueError(f"A character can have up to {MAX_EXTRAS} extra photos.")
+    return add_image(extras_dir(character), src)
+
+
+def remove_extra(character: Path, path: Path) -> None:
+    remove_file(extras_dir(character), path)
 
 
 def save_check(image: Path, issues: list[dict[str, Any]]) -> None:
