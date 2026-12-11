@@ -148,8 +148,14 @@ class SettingsPage(QWidget):
         open_data.clicked.connect(lambda: self._open(data_dir))
         open_logs = QPushButton("Open log files")
         open_logs.clicked.connect(lambda: self._open(self.ctl.settings.paths.logs))
+        guide = QPushButton("Getting-started guide")
+        guide.clicked.connect(self._guide)
+        row.addWidget(guide)
+        report = QPushButton("Make a problem report")
+        report.clicked.connect(self._make_report)
         row.addWidget(open_data)
         row.addWidget(open_logs)
+        row.addWidget(report)
         row.addStretch(1)
         files.body.addLayout(row)
         files.body.addWidget(muted(
@@ -293,6 +299,19 @@ class SettingsPage(QWidget):
         delete_runpod_key()
         self._show_key()
         self.ctl.message.emit("info", "Runpod key removed from this PC.")
+
+    def _guide(self) -> None:
+        from app.first_run import FirstRunWizard
+
+        FirstRunWizard(self.ctl, self.window()).exec()
+
+    def _make_report(self) -> None:
+        from pathlib import Path as _P
+
+        report = _P(self.ctl.make_report())
+        win = self.window()
+        if hasattr(win, "show_problem"):
+            win.show_problem(report, "You made a problem report.", "Problem report")
 
     def _test_key(self) -> None:
         self.key_result.setText("Testing the key…")

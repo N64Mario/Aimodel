@@ -1,0 +1,31 @@
+name: Build installer
+
+# Builds AI-Presenter-Setup-<version>.exe (installer/AIPresenter.iss, docs/PACKAGING.md) on a
+# Windows runner: softcam with MSVC, Inno Setup from Chocolatey, then installer/build.ps1.
+# Download it from the run's artifacts. Runs on tags like installer-v0.1.0, or by hand.
+on:
+  push:
+    tags: ["installer-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Virtual camera (softcam)
+        shell: pwsh
+        run: ./tools/build_softcam.ps1 -Version v1.8.1
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Installer
+        shell: pwsh
+        run: ./installer/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Presenter-Setup
+          path: installer/output/*.exe
+          if-no-files-found: error

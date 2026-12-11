@@ -46,6 +46,7 @@ class Controller(QObject):
     liveChanged = Signal(bool)
     settingsChanged = Signal(list)  # changed paths
     message = Signal(str, str)  # level ("info" | "warning" | "error"), text
+    problemReport = Signal(str, str)  # report zip path, what happened
 
     def __init__(self, store: SettingsStore, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -66,6 +67,7 @@ class Controller(QObject):
         self._restart_timer.timeout.connect(self._do_restarts)
         for eng in (self.video, self.audio):
             eng.error.connect(lambda msg, _d, e=eng: self.message.emit("error", msg))
+            eng.error.connect(lambda msg, detail, e=eng: self._engine_crashed(e, msg, detail))
             eng.notice.connect(lambda lvl, msg: self.message.emit(lvl, msg))
             eng.stats.connect(self._engine_stats)
         # cloud GPU ("Run on: Cloud GPU")
@@ -237,6 +239,20 @@ class Controller(QObject):
 
     def recalibrate(self) -> None:
         self.video.recalibrate()
+
+    def _engine_crashed(self, eng: Any, msg: str, detail: str) -> None:
+        """An engine process died: save a problem report the user can send."""
+        if not (detail.startswith("exit code") or "closed its connection" in detail):
+            return  # an ordinary error message, not a crash
+        from app import crash
+
+        report = crash.save_report(self.settings.data_dir, f"{msg} ({detail})")
+        self.problemReport.emit(str(report), msg)
+
+    def make_report(self, what: str = "Report made by the user") -> str:
+        from app import crash
+
+        return str(crash.save_report(self.settings.data_dir, what))
 
     def shutdown(self) -> None:
         """Called once when the app closes: engines end, shared memory is freed."""

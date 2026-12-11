@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
@@ -85,6 +87,7 @@ class MainWindow(QMainWindow):
         self.show_page(0)
 
         ctl.message.connect(self.show_message)
+        ctl.problemReport.connect(lambda path, what: self.show_problem(Path(path), what))
         ctl.liveChanged.connect(self.live_badge.setVisible)
         if ctl.store.problem:
             QTimer.singleShot(0, lambda: self.show_message("warning", ctl.store.problem or ""))
@@ -106,7 +109,39 @@ class MainWindow(QMainWindow):
         if level == "error":
             log.warning("shown to user: %s", text)
 
+    def show_problem(self, report: Path, what: str, title: str = "Something went wrong") -> None:
+        """Tell the user a problem report was saved, and how to send it."""
+        from PySide6.QtWidgets import QApplication as _App
+
+        from app import crash
+
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(title)
+        box.setText(
+            f"{what}\n\nA problem report was saved. It has no keys, voices or faces in it. "
+            "Please send it to support (WhatsApp or email) so we can fix this."
+        )
+        open_btn = box.addButton("Open report folder", QMessageBox.ButtonRole.ActionRole)
+        copy_btn = box.addButton("Copy for WhatsApp/email", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is open_btn:
+            crash.open_folder(report)
+        elif box.clickedButton() is copy_btn:
+            _App.clipboard().setText(crash.short_text(report))
+            self.show_message("info", "Copied. Paste it into WhatsApp or an email.")
+
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self.ctl.training.busy:
+            ok = QMessageBox.question(
+                self, "Quit",
+                "A new voice is still being trained on a cloud GPU. Quitting stops the training "
+                "and the GPU (what was paid so far is not refunded). Quit anyway?",
+            )  # fmt: skip
+            if ok != QMessageBox.StandardButton.Yes:
+                event.ignore()
+                return
         if self.ctl.live:
             text = "You are live. Stop and quit?"
             if self.ctl.cloud.active:
@@ -126,17 +161,42 @@ def run(argv: Sequence[str] | None = None) -> int:
     store.settings.paths.ensure()
     setup_logging(store.settings.logging, store.settings.paths.logs, "app")
     log.info("starting %s", APP_NAME)
+    from app import crash
+
+    data_dir = store.settings.data_dir
+    hard_crash = crash.previous_crash(data_dir)
+    earlier: Path | None = None
+    if hard_crash:
+        earlier = crash.save_report(data_dir, "The app closed suddenly last time", hard_crash)
+    window: list[MainWindow] = []
+    crash.install(
+        data_dir,
+        lambda report, what: window[0].show_problem(report, what) if window else None,
+    )
     QApplication.setApplicationName(APP_NAME)
     app = QApplication.instance() or QApplication(list(argv or sys.argv))
     assert isinstance(app, QApplication)
     app.setStyleSheet(theme.QSS)
+    icon = Path(__file__).resolve().parent / "assets" / "app.png"
+    if icon.exists():
+        from PySide6.QtGui import QIcon
+
+        app.setWindowIcon(QIcon(str(icon)))
     ctl = Controller(store)
     win = MainWindow(ctl)
+    window.append(win)
     win.show()
+    if earlier is not None:
+        win.show_problem(earlier, "AI Presenter closed suddenly last time.", "Last time")
+    from app import first_run
+
+    if first_run.needed(data_dir) and not os.environ.get("AIP_SKIP_FIRST_RUN"):
+        first_run.FirstRunWizard(ctl, win).exec()
     ctl.cloud.cleanup_async()  # a cloud GPU left running by a crash is stopped now
     try:
         code = app.exec()
     finally:
         ctl.shutdown()
+    crash.uninstall()
     log.info("%s closed", APP_NAME)
     return code
