@@ -101,6 +101,41 @@ class VirtualCamera:
         return "not registered"
 
 
+def find_camera(cams: list[Camera], name: str | None, index: int) -> Camera | None:
+    """The chosen camera in today's list: by name (positions shift when cameras are plugged in
+    or out), else by position, else the first camera."""
+    if name:
+        for c in cams:
+            if c.name == name:
+                return c
+    for c in cams:
+        if c.index == index:
+            return c
+    return cams[0] if cams else None
+
+
+def camera_blocked() -> bool:
+    """True when Windows privacy settings stop desktop apps from using the camera (common on
+    laptops: Settings → Privacy & security → Camera)."""
+    if sys.platform != "win32":
+        return False
+    import winreg
+
+    base = r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\webcam"
+    for hive, key in ((winreg.HKEY_LOCAL_MACHINE, base), (winreg.HKEY_CURRENT_USER, base),
+                      (winreg.HKEY_CURRENT_USER, base + r"\NonPackaged")):  # fmt: skip
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                if str(winreg.QueryValueEx(k, "Value")[0]).lower() == "deny":
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+CAMERA_PRIVACY_URL = "ms-settings:privacy-webcam"
+
+
 def registered_cameras() -> list[str]:
     """FriendlyNames of all DirectShow video inputs (webcams + virtual cameras)."""
     if sys.platform != "win32":

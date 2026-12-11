@@ -82,6 +82,7 @@ class SetupPage(QWidget):
         cam.body.addWidget(self.cam_file)
         cam.body.addLayout(_file_row(self.video_btn, self.video_label))
         self.cam_note = muted("")
+        self.cam_note.setOpenExternalLinks(True)
         cam.body.addWidget(self.cam_note)
         self.cam_group.idClicked.connect(self._camera_mode)
         grid.addWidget(cam, 0, 0)
@@ -169,12 +170,21 @@ class SetupPage(QWidget):
         root.addLayout(rrow)
         root.addStretch(1)
         ctl.settingsChanged.connect(lambda _p: self._show_settings())
+        # a camera plugged in or out (or a laptop camera switched on) shows up by itself
+        try:
+            from PySide6.QtMultimedia import QMediaDevices
+
+            self._media = QMediaDevices(self)
+            self._media.videoInputsChanged.connect(self.refresh)
+        except ImportError:  # pragma: no cover - QtMultimedia missing
+            pass
         self.refresh()
 
     # --- refresh ------------------------------------------------------------------------------
 
     def refresh(self) -> None:
         self._cams = sysinfo.cameras()
+        self._follow_camera()
         self._devs = sysinfo.sound_devices()
         self._vcam = sysinfo.virtual_camera(self.ctl.settings.output.softcam_dll,
                                             self.ctl.settings.data_dir)  # fmt: skip
@@ -190,16 +200,24 @@ class SetupPage(QWidget):
         if not self._cams:
             self.cam_pick.addItem("No camera found", None)
         else:
-            i = self.cam_pick.findData(v.camera_index)
+            chosen = sysinfo.find_camera(self._cams, v.camera_name, v.camera_index)
+            i = self.cam_pick.findData(chosen.index if chosen else v.camera_index)
             self.cam_pick.setCurrentIndex(max(i, 0))
         (self.cam_file if v.source == "file" else self.cam_live).setChecked(True)
         self.cam_pick.setEnabled(v.source == "camera" and bool(self._cams))
         self.video_btn.setEnabled(v.source == "file")
         self.video_label.setText(v.file_path.name if v.file_path else "no video picked")
-        self.cam_note.setText(
-            "" if self._cams or v.source == "file"
-            else "No camera found. Plug one in and press Check again, or use a test video."
-        )  # fmt: skip
+        blocked = sysinfo.camera_blocked()
+        if blocked and v.source == "camera":
+            note = ("Windows is blocking the camera for desktop apps. Open "
+                    f'<a href="{sysinfo.CAMERA_PRIVACY_URL}">Camera privacy settings</a> and turn '
+                    "on \"Let desktop apps access your camera\".")  # fmt: skip
+        elif self._cams or v.source == "file":
+            note = ""
+        else:
+            note = ("No camera found. Plug one in (it shows up here by itself), or use a test "
+                    "video. A laptop camera may have a privacy switch or shutter.")  # fmt: skip
+        self.cam_note.setText(note)
 
         mics = [d for d in self._devs if d.is_input and not d.is_virtual_cable]
         self.mic_pick.clear()
@@ -262,6 +280,15 @@ class SetupPage(QWidget):
             j = self.fps_pick.count() - 1
         self.fps_pick.setCurrentIndex(j)
 
+    def _follow_camera(self) -> None:
+        """Keep the chosen camera when cameras are plugged in or out (their positions shift)."""
+        v = self.ctl.settings.video
+        if v.source != "camera" or not self._cams:
+            return
+        cam = sysinfo.find_camera(self._cams, v.camera_name, v.camera_index)
+        if cam is not None and (cam.index != v.camera_index or cam.name != v.camera_name):
+            self.ctl.change({"video.camera_index": cam.index, "video.camera_name": cam.name})
+
     # --- actions ------------------------------------------------------------------------------
 
     def _camera_mode(self, i: int) -> None:
@@ -274,7 +301,9 @@ class SetupPage(QWidget):
     def _camera_picked(self, i: int) -> None:
         idx = self.cam_pick.itemData(i)
         if idx is not None:
-            self.ctl.change({"video.camera_index": idx, "video.source": "camera"})
+            name = self.cam_pick.itemText(i)
+            self.ctl.change({"video.camera_index": idx, "video.camera_name": name,
+                             "video.source": "camera"})  # fmt: skip
 
     def _pick_video(self) -> bool:
         f, _ = QFileDialog.getOpenFileName(self, "Pick a test video", "", VIDEO_FILTER)

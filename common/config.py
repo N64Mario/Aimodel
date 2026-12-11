@@ -33,6 +33,9 @@ class VideoConfig(_Section):
     source: Literal["camera", "file"] = "camera"
     """``file`` = mock input from a recorded video (cloud dev box has no webcam)."""
     camera_index: int = Field(0, ge=0)
+    camera_name: str | None = None
+    """The chosen camera's name. Positions change when cameras are plugged in or out, so the app
+    finds the camera by name again and corrects ``camera_index``."""
     file_path: Path | None = None
     loop_file: bool = True
     capture_width: int = Field(1280, ge=160)

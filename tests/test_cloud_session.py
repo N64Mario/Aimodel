@@ -379,7 +379,7 @@ def test_key_check_says_plainly_whether_the_key_works() -> None:
     from cloud.session import check_key
 
     ok, msg = check_key(FakeProvider())
-    assert ok and "works" in msg
+    assert ok and "can read" in msg and "Read/Write" in msg  # reading can't prove write access
 
     class NoAccess(FakeProvider):
         def list_pods(self) -> list[Any]:
