@@ -36,9 +36,15 @@ Transport = Callable[
 """(method, url, headers, body, timeout) -> (status, headers, body)."""
 
 
+USER_AGENT = "AIPresenter/0.1 (+https://github.com/N64Mario/Aimodel)"
+
+
 def urllib_transport(
     method: str, url: str, headers: dict[str, str], body: bytes | None, timeout: float
 ) -> tuple[int, dict[str, str], bytes]:
+    # Runpod's proxy (Cloudflare) refuses urllib's default "Python-urllib" agent with error 1010,
+    # so the health check never saw the worker start (first real test, 2026-12-11).
+    headers = {"User-Agent": USER_AGENT, **headers}
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

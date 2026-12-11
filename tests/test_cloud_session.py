@@ -400,3 +400,33 @@ def test_key_check_says_plainly_whether_the_key_works() -> None:
 
     ok, msg = check_key(NoAccess())
     assert not ok and "Read/Write" in msg
+
+
+def test_web_requests_name_the_app() -> None:
+    # Runpod's proxy (Cloudflare) blocks "Python-urllib" with error 1010 (first real test)
+    import http.server
+    import threading
+
+    from cloud.runpod import USER_AGENT, urllib_transport
+
+    seen: list[str] = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.headers.get("User-Agent", ""))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *a: object) -> None:
+            return None
+
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        status, _h, body = urllib_transport("GET", f"http://127.0.0.1:{srv.server_port}/health",
+                                            {}, None, 5.0)  # fmt: skip
+    finally:
+        srv.shutdown()
+    assert (status, body) == (200, b"ok")
+    assert seen == [USER_AGENT] and "urllib" not in seen[0].lower()
