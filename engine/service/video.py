@@ -54,8 +54,10 @@ def friendly(e: BaseException, s: Settings) -> str:
     text = plain_error(e)
     low = text.lower()
     if "cannot open camera" in low:
-        return (f"Camera {s.video.camera_index + 1} could not be opened. It may be in use by "
-                "another app, or unplugged.")  # fmt: skip
+        name = s.video.camera_name or f"Camera {s.video.camera_index + 1}"
+        return (f"{name} could not be opened. It may be in use by another app (Zoom, Teams, "
+                "the Camera app), unplugged, or blocked: on a laptop check the camera switch or "
+                "shutter, and Windows Settings → Privacy & security → Camera.")  # fmt: skip
     if "camera stopped delivering" in low:
         return "The camera stopped sending pictures (unplugged?)."
     if isinstance(e, FileNotFoundError):

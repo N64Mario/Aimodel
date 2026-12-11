@@ -128,7 +128,9 @@ def check_key(provider: GpuProvider) -> tuple[bool, str]:
                            "with Read/Write access to Pods.")  # fmt: skip
         return False, str(e)
     free = sum(1 for pl in plans if pl.available)
-    return True, f"The key works. {free} suitable graphics card types are available right now."
+    return True, (f"The key can read your account: {free} suitable graphics card types are "
+                  "available right now. Renting a GPU also needs write access: if Go live says "
+                  "the key wasn't accepted, make a key with Read/Write access.")  # fmt: skip
 
 
 def rfc3339(t: float) -> str:

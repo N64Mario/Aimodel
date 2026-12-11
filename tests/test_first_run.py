@@ -84,6 +84,7 @@ def test_guide_runs_once_and_saves_choices(
         devices.mic.setCurrentIndex(1)
         w.next()  # -> outputs
         assert ctl.settings.video.camera_index == 0
+        assert ctl.settings.video.camera_name == "Webcam"
         assert ctl.settings.audio.input_device == "Headset mic"
         w.next()  # -> done
         w.accept()

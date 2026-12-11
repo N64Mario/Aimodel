@@ -251,6 +251,10 @@ class DevicesPage(QWizardPage):
         form.addRow("Camera", self.cam)
         form.addRow("Microphone", self.mic)
         lay.addLayout(form)
+        self.blocked = _text("")
+        self.blocked.setOpenExternalLinks(True)
+        self.blocked.hide()
+        lay.addWidget(self.blocked)
         lay.addStretch(1)
 
     def initializePage(self) -> None:
@@ -264,6 +268,13 @@ class DevicesPage(QWizardPage):
             cams, mics = [], []
         for c in cams:
             self.cam.addItem(c.name, c.index)
+        self._cam_blocked = sysinfo.camera_blocked()
+        if self._cam_blocked:
+            self.blocked.setText("Windows is blocking the camera for desktop apps. Open "
+                                 f'<a href="{sysinfo.CAMERA_PRIVACY_URL}">Camera privacy settings'
+                                 '</a>, turn on "Let desktop apps access your camera", then come '
+                                 "back here.")  # fmt: skip
+            self.blocked.show()
         self.cam.addItem("I'll pick later", None)
         self.mic.addItem("Windows default microphone", "")
         for m in mics:
@@ -274,7 +285,8 @@ class DevicesPage(QWizardPage):
         changes: dict[str, Any] = {}
         cam = self.cam.currentData()
         if cam is not None:
-            changes.update({"video.camera_index": cam, "video.source": "camera"})
+            changes.update({"video.camera_index": cam, "video.camera_name": self.cam.currentText(),
+                            "video.source": "camera"})  # fmt: skip
         mic = self.mic.currentData()
         if mic is not None:
             changes.update({"audio.input_device": mic or None, "audio.source": "mic"})
