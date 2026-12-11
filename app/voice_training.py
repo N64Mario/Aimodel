@@ -48,7 +48,7 @@ QUALITIES = (Quality("quick", "Quick", 100), Quality("best", "Best", 200))
 def audio_minutes(path: Path) -> float | None:
     """Length of a recording in minutes, or None if it can't be read here (checked on the GPU)."""
     try:
-        import soundfile as sf  # type: ignore[import-untyped]
+        import soundfile as sf  # type: ignore[import-untyped,unused-ignore]
 
         info = sf.info(str(path))
         if info.frames > 0 and info.samplerate > 0:
