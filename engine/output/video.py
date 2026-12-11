@@ -13,7 +13,7 @@ import logging
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -124,6 +124,12 @@ def find_softcam_dll(override: Path | None, data_dir: Path) -> Path | None:
 
 class SoftcamSink:
     """Sends frames to the softcam virtual camera. Frames must be BGR uint8, exact size."""
+
+    # declared here: on Linux mypy sees the body after the platform check as unreachable
+    width: int
+    height: int
+    _dll: Any
+    _cam: Any
 
     def __init__(self, dll_path: Path, width: int, height: int, fps: float) -> None:
         if sys.platform != "win32":
