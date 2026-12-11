@@ -151,7 +151,7 @@ class CloudSession:
         wall: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
         poll_s: float = 3.0,
-        boot_timeout_s: float = 900.0,
+        boot_timeout_s: float = 1500.0,
         status_every_s: float = 20.0,
         tick_s: float = 1.0,
     ) -> None:
@@ -279,7 +279,9 @@ class CloudSession:
 
     def _boot(self) -> None:
         assert self.pod is not None
-        end = self.clock() + self.boot_timeout_s
+        # never past the user's own limit (it counts from renting: start-up time is paid too)
+        cap = self.cfg.max_session_minutes * 60 - 60
+        end = self.clock() + max(60.0, min(self.boot_timeout_s, cap))
         while not self._stop.is_set():
             pod = self.provider.get(self.pod.id)
             self.pod = pod
@@ -290,6 +292,12 @@ class CloudSession:
                 self._set("connected", url=pod.url, token=self.token)
                 return
             if self.clock() > end:
+                if cap < self.boot_timeout_s:
+                    raise ProviderError(
+                        "The cloud GPU didn't finish starting within your time limit "
+                        f"({self.cfg.max_session_minutes} min). A first start can take up to "
+                        "20 minutes: raise the limit in Settings → Cloud GPU and try again."
+                    )
                 raise ProviderError("The cloud GPU took too long to start.")
             self._stop.wait(self.poll_s)
 

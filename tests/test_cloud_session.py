@@ -161,6 +161,19 @@ def test_boot_timeout_terminates(tmp_path: Path) -> None:
     assert s.state == "failed" and "too long" in s.reason and fake.running() == []
 
 
+def test_start_up_never_runs_past_the_users_time_limit(tmp_path: Path) -> None:
+    # a first start can take ~20 min; with a 10-minute limit the app stops at the limit and
+    # says to raise it (start-up time is paid too)
+    clock = Clock()
+    fake = FakeProvider(boot_polls=10**9)
+    s, _ = _session(fake, tmp_path, clock=clock)  # default 1500 s start-up time
+    s.start()
+    assert _wait(lambda: s.state == "booting")
+    clock.t += 9 * 60 + 1
+    assert _wait(lambda: _ended(s))
+    assert s.state == "failed" and "time limit (10 min)" in s.reason and fake.running() == []
+
+
 def test_time_limit_warns_then_stops(tmp_path: Path) -> None:
     clock = Clock()
     fake = FakeProvider()
