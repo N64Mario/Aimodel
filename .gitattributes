@@ -4,3 +4,7 @@
 *.ico binary
 *.wav binary
 *.mp4 binary
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
