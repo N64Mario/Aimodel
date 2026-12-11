@@ -20,6 +20,7 @@ COPY common ./common
 COPY engine ./engine
 COPY worker ./worker
 RUN uv sync --frozen --no-dev --extra worker --extra tracking --extra voice --extra avatar \
+ && uv run --no-sync python -c "import websockets, worker.server" \
  && uv run --no-sync python -m worker.prefetch
 
 EXPOSE 8765
