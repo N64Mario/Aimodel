@@ -173,7 +173,22 @@ def previous_crash(data_dir: Path) -> str | None:
         text = f.read_text(encoding="utf-8", errors="replace").strip()
     except OSError:
         return None
-    return text or None
+    if not text:
+        return None
+    # On Windows faulthandler also logs exceptions that Windows handles itself (they don't end
+    # the app). Only report when something else is in the file.
+    found = re.findall(r"Windows fatal exception: (.+)", text)
+    if found and all(f.strip().lower().removeprefix("code ") in HARMLESS_CODES for f in found):
+        return None
+    return text
+
+
+HARMLESS_CODES = {
+    "0x8001010d",  # RPC_E_CANTCALLOUT_ININPUTSYNCCALL: COM call refused during window messages
+    "0x406d1388",  # a debugger thread-name notice
+    "0x40010006",  # OutputDebugString
+    "0x4001000a",  # OutputDebugString (wide)
+}
 
 
 def uninstall() -> None:
@@ -181,6 +196,12 @@ def uninstall() -> None:
     global _fatal_file
     if _fatal_file is not None:
         faulthandler.disable()
+        # The app is ending normally, so nothing logged on the way was fatal.
+        try:
+            _fatal_file.seek(0)
+            _fatal_file.truncate()
+        except (OSError, ValueError):
+            pass
         _fatal_file.close()
         _fatal_file = None
 

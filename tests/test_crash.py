@@ -85,3 +85,34 @@ def test_hard_crash_is_found_at_the_next_start(tmp_path: Path) -> None:
     crash.install(d)  # a new run starts with an empty file
     crash.uninstall()
     assert crash.previous_crash(d) is None
+
+
+def test_harmless_windows_notices_are_not_a_crash(tmp_path: Path) -> None:
+    from app import crash
+
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    # seen 2026-12-11: logged while the app closed normally
+    (logs / "fatal.log").write_text(
+        "Windows fatal exception: code 0x8001010d\n\nCurrent thread 0x00004dc4 (most recent "
+        'call first):\n  File "app\\\\main.py", line 197 in run\n',
+        encoding="utf-8",
+    )
+    assert crash.previous_crash(tmp_path) is None
+    (logs / "fatal.log").write_text(
+        "Windows fatal exception: code 0x8001010d\n...\nWindows fatal exception: access "
+        "violation\n...",
+        encoding="utf-8",
+    )
+    assert crash.previous_crash(tmp_path) is not None  # a real crash still counts
+
+
+def test_normal_exit_leaves_no_crash_behind(tmp_path: Path) -> None:
+    from app import crash
+
+    crash.install(tmp_path)
+    assert crash._fatal_file is not None
+    crash._fatal_file.write("Windows fatal exception: code 0xc0000005\n")  # logged, then survived
+    crash._fatal_file.flush()
+    crash.uninstall()
+    assert crash.previous_crash(tmp_path) is None
