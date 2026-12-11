@@ -11,9 +11,56 @@ Two run modes:
 - **Cloud (bring your own GPU)**: the app rents a GPU on *your* RunPod account, streams through
   it, and always shuts it down at the end.
 
-> Status: **Phase 1 (tracking + virtual camera) done.** How to run it: [docs/PHASE1.md](docs/PHASE1.md).
+> Status: **Phases 1, 2, 3, 5 and 6 done** (tracking, voice changer, face avatar, desktop app,
+> cloud GPU mode). Phase 4 (full body) is on hold. Progress: [docs/PROGRESS.md](docs/PROGRESS.md).
 > See [docs/PLAN.md](docs/PLAN.md) for the roadmap and
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the parts fit together.
+
+## Run the app (Windows)
+
+You need **Windows**, [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/) (uv
+installs the right Python by itself). In PowerShell:
+
+**First time only**
+
+```powershell
+git clone https://github.com/N64Mario/Aimodel.git
+cd Aimodel
+uv sync --extra app --extra voice --extra tracking --extra avatar --extra cloud
+uv run aip models download
+```
+
+`uv sync` installs everything the app needs (a few GB because of the AI parts, so the first time
+takes a while). `aip models download` downloads the AI model files and checks each one.
+
+**Open the app (every time)**
+
+```powershell
+cd Aimodel
+uv run aip app
+```
+
+**Get the latest changes later**
+
+```powershell
+git pull
+uv sync --extra app --extra voice --extra tracking --extra avatar --extra cloud
+```
+
+**Set up inside the app**
+
+- **Setup**: pick the camera and microphone, and press **Install virtual camera** so Zoom,
+  OBS and others can see the presenter (Windows asks for one admin OK).
+- For the changed voice in other apps, install the free
+  [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) (the Setup screen shows the link too).
+- **No strong NVIDIA graphics card?** Settings → Cloud GPU: paste your own Runpod **API key**
+  (not an SSH key), press **Test key**, then pick **Cloud GPU** in the Studio. Details:
+  [docs/CLOUD.md](docs/CLOUD.md).
+- **Voices**: voice recordings and trained voices are personal data and are **not** in git.
+  Train your own with **Voices → Train a new voice…**, or import a `.pth` voice someone sends
+  you with **Import a voice**.
+
+More about each screen: [docs/APP.md](docs/APP.md).
 
 ## Repository layout
 
@@ -35,8 +82,8 @@ Two run modes:
 Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.11 automatically).
 
 ```powershell
-git clone <repo-url> ai-presenter
-cd ai-presenter
+git clone https://github.com/N64Mario/Aimodel.git
+cd Aimodel
 uv sync                 # create .venv with Python 3.11 + dev tools
 uv run pytest           # run the tests
 uv run aip doctor       # check your GPU and recommended mode
