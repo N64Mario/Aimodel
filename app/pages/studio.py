@@ -242,7 +242,8 @@ class StudioPage(QWidget):
         self.chip_cloud.set(st, label, str(data.get("reason", "")))
         if state == "booting":
             gpu = str(data.get("gpu", "")).replace("NVIDIA ", "").replace("GeForce ", "")
-            self.preview.set_message(f"Starting the {gpu} in the cloud… (a few minutes)")
+            self.preview.set_message(f"Starting the {gpu} in the cloud…\nThe first start downloads "
+                                     "the AI and can take up to 20 minutes.")  # fmt: skip
             self._note(f"{gpu}: ${float(data.get('cost_hr', 0)):.2f}/hour")
         elif state in ("ended", "failed"):
             cost = float(data.get("cost", 0.0))
