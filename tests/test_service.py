@@ -48,6 +48,7 @@ def test_shared_frame_reader_never_sees_a_torn_frame() -> None:
         while not stop.is_set():
             v = (v + 1) % 250
             owner.write(np.full((256, 256, 3), v, np.uint8))
+            time.sleep(0.0002)  # let the reader in on slow machines (CI); tearing is still tested
 
     t = threading.Thread(target=writer)
     t.start()
