@@ -150,7 +150,8 @@ START = "start"
 """app -> worker: all recordings are up; start training."""
 
 
-def file_chunks(path: Path, chunk: int = CHUNK_BYTES) -> Iterator[bytes]:
+def file_chunks(path: Path, chunk: int | None = None) -> Iterator[bytes]:
+    chunk = chunk or CHUNK_BYTES
     with path.open("rb") as f:
         while data := f.read(chunk):
             yield data

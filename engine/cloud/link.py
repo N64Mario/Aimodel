@@ -178,8 +178,14 @@ class CloudLink:
                         for key in msg.get("keys", []):
                             if key in self.files:
                                 self.state = "uploading"
-                                data = await asyncio.to_thread(self.files[key].read_bytes)
-                                await ws.send(p.pack_file(key, data))
+                                # in pieces: a voice can be 300 MB, more than one message may be
+                                path = self.files[key]
+                                info = await asyncio.to_thread(p.file_info, path)
+                                await ws.send(p.control(p.FILE_START, key=key, **info))
+                                with path.open("rb") as f:  # piece by piece, not all in memory
+                                    while chunk := await asyncio.to_thread(f.read, p.CHUNK_BYTES):
+                                        await ws.send(p.pack_file(key, chunk))
+                                await ws.send(p.control(p.FILE_END, key=key))
                         continue
                     if self.on_control:
                         self.on_control(msg)

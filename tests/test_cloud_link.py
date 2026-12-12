@@ -233,3 +233,33 @@ def test_engines_run_through_the_cloud(worker: Any, tmp_path: Path) -> None:
     finally:
         svc.close()
         frame.close()
+
+
+def test_big_files_go_in_pieces(worker: Any, tmp_path: Path, monkeypatch: Any) -> None:
+    # A 311 MB voice was refused as one message (first storage test, 2026-12-12): files now go
+    # in pieces. Small pieces here so a small file takes several.
+    import hashlib
+
+    from engine.cloud import protocol as p
+
+    monkeypatch.setattr(p, "CHUNK_BYTES", 1000)
+    url, server = worker
+    import cv2
+
+    big = tmp_path / "noise.png"  # a real picture, so the worker can use it
+    cv2.imwrite(str(big), np.random.default_rng(1).integers(0, 255, (80, 80, 3), np.uint8))
+    assert big.stat().st_size > 5000  # several pieces
+    s = _settings(tmp_path)
+    link = CloudLink(url, TOKEN, "audio", s, on_media=lambda *a: None, files={"background": big})
+    link.start()
+    try:
+        assert _wait(lambda: link.ready), link.error
+    finally:
+        link.close()
+    stored = [f for f in server.uploads.iterdir() if f.suffix == ".png"]
+    assert len(stored) == 1
+    assert (
+        hashlib.sha256(stored[0].read_bytes()).hexdigest()
+        == hashlib.sha256(big.read_bytes()).hexdigest()
+    )
+    assert not list(server.uploads.glob("*.part"))

@@ -35,6 +35,8 @@ FILE_SETTINGS = {
 }
 
 
+MAX_UPLOAD = 2 * 1024**3
+"""Largest file an app may upload (a voice model is a few hundred MB)."""
 EXTRA_RE = re.compile(r"extra_[0-5]")
 """The character's extra photos (Pro), uploaded as extra_0 .. extra_5."""
 
@@ -170,25 +172,51 @@ class WorkerServer:
                 missing[key] = sha
         if missing:
             await ws.send(p.control(p.NEED, keys=sorted(missing)))
-        while missing:
-            raw = await asyncio.wait_for(ws.recv(), 600)
-            if isinstance(raw, str):
-                continue
-            kind, _seq, _t, payload = p.unpack(raw)
-            if kind != p.FILE:
-                continue
-            key, data = p.unpack_file(payload)
-            if key not in missing:
-                continue
-            import hashlib
+        # Files come in pieces (FILE_START, FILE pieces, FILE_END); an older app sends each file
+        # as one FILE message.
+        receiving: dict[str, p.FileReceiver] = {}
+        try:
+            while missing:
+                raw = await asyncio.wait_for(ws.recv(), 600)
+                if isinstance(raw, str):
+                    msg = p.parse_control(raw)
+                    key = str(msg.get("key", ""))
+                    if key not in missing:
+                        continue
+                    if msg["type"] == p.FILE_START:
+                        if (
+                            str(msg.get("sha256")) != missing[key]
+                            or int(msg.get("size", -1)) > MAX_UPLOAD
+                        ):
+                            raise ValueError(f"upload of {key} doesn't match")
+                        receiving[key] = p.FileReceiver(paths[key], int(msg["size"]), missing[key])
+                    elif msg["type"] == p.FILE_END and key in receiving:
+                        rec = receiving.pop(key)
+                        rec.finish()
+                        del missing[key]
+                        log.info("received %s (%d bytes)", key, rec.received)
+                    continue
+                kind, _seq, _t, payload = p.unpack(raw)
+                if kind != p.FILE:
+                    continue
+                key, data = p.unpack_file(payload)
+                if key not in missing:
+                    continue
+                if key in receiving:
+                    receiving[key].add(data)
+                    continue
+                import hashlib
 
-            if hashlib.sha256(data).hexdigest() != missing[key]:
-                raise ValueError(f"upload of {key} was damaged")
-            tmp = paths[key].with_suffix(".part")
-            tmp.write_bytes(data)
-            tmp.replace(paths[key])
-            del missing[key]
-            log.info("received %s (%d bytes)", key, len(data))
+                if hashlib.sha256(data).hexdigest() != missing[key]:
+                    raise ValueError(f"upload of {key} was damaged")
+                tmp = paths[key].with_suffix(".part")
+                tmp.write_bytes(data)
+                tmp.replace(paths[key])
+                del missing[key]
+                log.info("received %s (%d bytes)", key, len(data))
+        finally:
+            for rec in receiving.values():
+                rec.abort()
         return paths
 
     def _video(self, s: Settings, key: str) -> VideoEngine:
@@ -234,7 +262,7 @@ async def serve_forever(server: WorkerServer, host: str = "0.0.0.0", port: int =
     async with serve(
         server.handler, host, port,
         process_request=server.process_request,
-        max_size=256 * 1024 * 1024,  # voice uploads
+        max_size=256 * 1024 * 1024,  # files come in 4 MB pieces; older apps send whole files
         compression=None,
         ping_interval=15, ping_timeout=30,
     ) as srv:  # fmt: skip
