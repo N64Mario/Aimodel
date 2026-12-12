@@ -226,6 +226,13 @@ class CloudSession:
 
     # --- worker thread ----------------------------------------------------------------------
 
+    def _connect_info(self) -> dict[str, Any]:
+        assert self.pod is not None
+        info: dict[str, Any] = {"url": self.pod.url, "token": self.token}
+        if self.pod.direct_url and getattr(self, "cert_pem", None):
+            info["direct"], info["cert"] = self.pod.direct_url, self.cert_pem
+        return info
+
     def _set(self, state: str, **data: Any) -> None:
         self.state = state
         try:
@@ -253,7 +260,12 @@ class CloudSession:
     def _create(self) -> None:
         self._set("creating")
         deadline = self.wall() + self.cfg.max_session_minutes * 60 + 120
+        from engine.cloud.tls import make_cert
+
+        self.cert_pem, key_pem = make_cert()
         env = {
+            p.TLS_CERT_ENV: self.cert_pem,
+            p.TLS_KEY_ENV: key_pem,
             p.TOKEN_ENV: self.token,
             p.DEADLINE_ENV: str(int(deadline)),
             p.IDLE_ENV: str(self.cfg.connection_lost_grace_seconds),
@@ -267,10 +279,12 @@ class CloudSession:
             vol, dc, lite = self.storage
             attempts += [(gpu, PodSpec(self.name, lite, gpu, {**env, "AIP_VOLUME": "/workspace"},
                                        p.PORT, stop_at=rfc3339(deadline + 600),
-                                       registry=registry, data_centers=[dc], volume_id=vol))
+                                       registry=registry, data_centers=[dc], volume_id=vol,
+                                       tcp_ports=[p.DIRECT_PORT]))
                          for gpu in self.gpu_ids]  # fmt: skip
         attempts += [(gpu, PodSpec(self.name, self.image, gpu, env, p.PORT,
-                                   stop_at=rfc3339(deadline + 600), registry=registry))
+                                   stop_at=rfc3339(deadline + 600), registry=registry,
+                                   tcp_ports=[p.DIRECT_PORT]))
                      for gpu in self.gpu_ids]  # fmt: skip
         for gpu, spec in attempts:
             if self._stop.is_set():
@@ -305,7 +319,7 @@ class CloudSession:
                 raise ProviderError(f"The cloud GPU stopped while starting ({pod.status}).")
             if pod.status == "RUNNING" and self.provider.health(pod):
                 self._link_ok_at = self.clock()
-                self._set("connected", url=pod.url, token=self.token)
+                self._set("connected", **self._connect_info())
                 return
             if self.clock() > end:
                 if cap < self.boot_timeout_s:
@@ -336,7 +350,7 @@ class CloudSession:
                 self._set("lost")
             elif self._link_ok and lost:
                 lost = False
-                self._set("connected", url=self.pod.url, token=self.token)
+                self._set("connected", **self._connect_info())
             if lost and since_ok > self.cfg.connection_lost_grace_seconds:
                 self._stop_reason = "connection to the cloud GPU lost"
                 return

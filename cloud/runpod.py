@@ -135,7 +135,7 @@ class RunpodProvider:
             "gpu": {"id": spec.gpu_id, "count": 1},
             "cloud": "SECURE",
             "disk": spec.disk_gb,
-            "ports": [f"{spec.port}/http"],
+            "ports": [f"{spec.port}/http", *(f"{t}/tcp" for t in spec.tcp_ports)],
             "env": spec.env,
             # if the worker exits for any reason, Runpod deletes the pod (no restarts, no bill)
             "restarts": {"policy": "NEVER", "terminateOnExit": True},
@@ -220,7 +220,14 @@ class RunpodProvider:
         if port is None:
             port = next((int(str(x).split("/")[0]) for x in ports if str(x).endswith("/http")),
                         None)  # fmt: skip
+        direct = None
+        ip = d.get("publicIp")
+        tcp = next((str(x).split("/")[0] for x in ports if str(x).endswith("/tcp")), None)
+        mapped = (d.get("portMappings") or {}).get(tcp) if tcp else None
+        if ip and mapped:
+            direct = f"wss://{ip}:{int(mapped)}"
         return PodInfo(
+            direct_url=direct,
             id=pid,
             name=str(d.get("name", "")),
             status=str(d.get("status", "PROVISIONING")),  # type: ignore[arg-type]

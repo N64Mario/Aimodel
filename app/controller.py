@@ -183,7 +183,9 @@ class Controller(QObject):
     def _cloud_state(self, state: str, data: dict[str, Any]) -> None:
         if state == "connected":
             first = self._cloud is None
-            self._cloud = {"url": data["url"], "token": data["token"]}
+            self._cloud = {
+                k: str(data[k]) for k in ("url", "token", "direct", "cert") if data.get(k)
+            }
             if first and self.live:
                 self._link_ok_at = time.monotonic() + 30  # engines get time to connect
                 self._link_timer.start()

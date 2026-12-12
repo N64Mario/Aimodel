@@ -50,6 +50,8 @@ class CloudLink:
         files: dict[str, Path] | None = None,
         max_in_flight: int = 2,
         max_window: int = 16,
+        direct: str | None = None,
+        cert: str | None = None,
         target_fps: float = 30.0,
         audio_queue: int = 64,
         ready_timeout_s: float = 300.0,
@@ -58,6 +60,11 @@ class CloudLink:
         self.on_media, self.on_control = on_media, on_control
         self.max_in_flight = max_in_flight
         self.max_window, self.target_fps = max_window, target_fps
+        self.direct = direct if direct and cert else None
+        """``wss://ip:port`` straight to the pod; on any trouble before READY, the proxy is used."""
+        self._cert = cert
+        self.route = "proxy"
+        self._got_ready = False
         self._rtts: deque[float] = deque(maxlen=60)
         self.ready_timeout_s = ready_timeout_s
         self.files = dict(files or {})
@@ -149,7 +156,20 @@ class CloudLink:
         delay = 1.0
         while not self._closing:
             try:
-                await self._session()
+                if self.direct:
+                    try:
+                        await self._session(self.direct, self._cert)
+                    except LinkFailed:
+                        raise
+                    except Exception as e:
+                        if self._got_ready or self._closing:
+                            raise
+                        log.info("cloud %s: direct connection failed (%s), using the proxy",
+                                 self.role, str(e) or type(e).__name__)  # fmt: skip
+                        self.direct = None
+                        continue
+                else:
+                    await self._session(self.url, None)
                 delay = 1.0
             except LinkFailed as e:
                 self.error, self.state = str(e), "failed"
@@ -172,12 +192,19 @@ class CloudLink:
             self._wake.clear()
             await self._wake.wait()
 
-    async def _session(self) -> None:
+    async def _session(self, url: str, cert: str | None) -> None:
         from websockets.asyncio.client import connect
 
+        self._got_ready = False
+        ssl = None
+        if cert is not None:
+            from engine.cloud.tls import client_context
+
+            ssl = client_context(cert)
         async with connect(
-            f"{self.url.rstrip('/')}/{self.role}",
-            open_timeout=20,
+            f"{url.rstrip('/')}/{self.role}",
+            ssl=ssl,
+            open_timeout=8 if cert is not None else 20,
             ping_interval=15,
             ping_timeout=20,
             max_size=16 * 1024 * 1024,
@@ -195,6 +222,8 @@ class CloudLink:
                         raise LinkFailed(str(msg.get("message", "refused")))
                     if msg["type"] == p.READY:
                         self.ready_info = msg
+                        self._got_ready = True
+                        self.route = "direct" if cert is not None else "proxy"
                         break
                     if msg["type"] == p.NEED:
                         for key in msg.get("keys", []):
@@ -216,7 +245,8 @@ class CloudLink:
                 self._video_slot = None
                 self._audio.clear()
             self.state = "ready"
-            log.info("cloud %s link ready (%s)", self.role, self.ready_info.get("device"))
+            log.info("cloud %s link ready (%s, %s)", self.role, self.ready_info.get("device"),
+                     self.route)  # fmt: skip
             sender = asyncio.create_task(self._send_loop(ws))
             try:
                 await self._recv_loop(ws)

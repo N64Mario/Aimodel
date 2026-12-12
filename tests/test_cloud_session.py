@@ -507,3 +507,38 @@ def test_storage_picks_a_data_center_with_volumes_and_good_gpus() -> None:
     assert pick_data_center(dcs) == "C"
     assert pick_data_center(dcs[:1]) is None
     assert monthly_cost() == 1.4
+
+
+def test_session_asks_for_a_direct_port_and_hands_over_its_certificate(tmp_path: Path) -> None:
+    fake = FakeProvider()
+    got: dict[str, Any] = {}
+    s, _ = _session(fake, tmp_path)
+    s.on_event = lambda kind, data: got.update(data) if kind == "connected" else None
+    s.start()
+    try:
+        assert _wait(lambda: s.state == "connected")
+        spec = fake.specs[0]
+        assert spec.tcp_ports == [8766]
+        assert "BEGIN CERTIFICATE" in spec.env["AIP_TLS_CERT"]
+        assert "PRIVATE KEY" in spec.env["AIP_TLS_KEY"]
+        assert got["direct"] == "wss://10.0.0.1:40123"
+        assert got["cert"] == spec.env["AIP_TLS_CERT"]  # the app trusts only this one
+        assert "PRIVATE KEY" not in got["cert"]
+    finally:
+        s.stop(wait_s=5)
+
+
+def test_runpod_exposes_the_direct_port_and_reads_the_public_address() -> None:
+    from cloud.provider import PodSpec
+
+    rp, t = _rp([(201, {"id": "abc", "status": "PROVISIONING", "cost": 0.69,
+                        "ports": ["8765/http", "8766/tcp"]}),
+                 (200, {"id": "abc", "status": "RUNNING", "cost": 0.69,
+                        "ports": ["8765/http", "8766/tcp"], "publicIp": "203.0.113.7",
+                        "portMappings": {"8766": 40123}})])  # fmt: skip
+    pod = rp.create(PodSpec("aip-presenter-1", "img:1", "gpu", {}, 8765, tcp_ports=[8766]))
+    assert t.calls[0][3]["ports"] == ["8765/http", "8766/tcp"]
+    assert pod.direct_url is None  # no address yet while starting
+    pod = rp.get("abc")
+    assert pod.direct_url == "wss://203.0.113.7:40123"
+    assert pod.url == "wss://abc-8765.proxy.runpod.net"

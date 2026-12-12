@@ -151,7 +151,8 @@ class VideoService:
                 files = cloud_files(s, "video")
                 size = (out_w, out_h)
                 renderer = RemoteRenderer(cloud["url"], cloud["token"], cloud_settings(s), size,
-                                          files=files)  # fmt: skip
+                                          files=files, direct=cloud.get("direct"),
+                                          cert=cloud.get("cert"))  # fmt: skip
                 closers.append(renderer)
             else:
                 self._set_state("starting", "Loading the character…")

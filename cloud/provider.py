@@ -43,6 +43,8 @@ class PodSpec:
     volume_id: str | None = None
     """Runpod network volume to mount (must be in the pod's data center)."""
     volume_path: str = "/workspace"
+    tcp_ports: list[int] = field(default_factory=list)
+    """Extra ports exposed straight on the pod's public IP (no proxy)."""
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class PodInfo:
     cost_hr: float
     url: str | None = None
     """Base WebSocket URL of the worker (``wss://...``), once known."""
+    direct_url: str | None = None
+    """``wss://ip:port`` straight to the pod (public IP + TCP port), if the provider gives one."""
 
     @property
     def gone(self) -> bool:

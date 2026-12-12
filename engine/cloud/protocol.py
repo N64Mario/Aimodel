@@ -29,6 +29,11 @@ FILE = 3
 """Payload: file key (utf-8), a NUL byte, then the file's bytes (character picture, voice)."""
 
 PORT = 8765
+DIRECT_PORT = 8766
+"""Direct TLS port (Runpod public IP), skipping the HTTPS proxy: less delay on long routes."""
+TLS_CERT_ENV = "AIP_TLS_CERT"
+TLS_KEY_ENV = "AIP_TLS_KEY"
+"""The app makes a new certificate per session and passes it in; it trusts only that one."""
 TOKEN_ENV = "AIP_TOKEN"
 DEADLINE_ENV = "AIP_DEADLINE"
 """Unix time after which the worker shuts the pod down by itself."""
