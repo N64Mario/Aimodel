@@ -78,8 +78,9 @@ class RemoteRenderer:
         self._waiting = placeholder(*out_size, "Connecting to the cloud GPU...")
         self.rtt = LatencyStats(512)
         self.frames_back = 0
+        fps = float((settings.get("video") or {}).get("fps") or 30)
         self.link = link or CloudLink(url, token, "video", settings, on_media=self._on_media,
-                                      files=files)  # fmt: skip
+                                      files=files, target_fps=fps)  # fmt: skip
         if link is None:
             self.link.start()
 

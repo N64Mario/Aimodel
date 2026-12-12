@@ -263,3 +263,40 @@ def test_big_files_go_in_pieces(worker: Any, tmp_path: Path, monkeypatch: Any) -
         == hashlib.sha256(big.read_bytes()).hexdigest()
     )
     assert not list(server.uploads.glob("*.part"))
+
+
+def test_frames_in_flight_follow_the_round_trip() -> None:
+    # 2 frames in flight over a 0.43 s round trip gave ~5 new pictures a second (2026-12-12)
+    link = CloudLink("wss://x", TOKEN, "video", {}, on_media=lambda *a: None, target_fps=30)
+    assert link.window() == 2  # nothing measured yet
+    link._rtts.extend([450.0, 431.0, 520.0])  # the fastest is the network itself
+    assert link.window() == 13  # 0.431 s x 30 fps + 1: the round trip stays full
+    link._rtts.clear()
+    link._rtts.extend([20.0, 25.0])  # a near data center
+    assert link.window() == 2
+    link._rtts.clear()
+    link._rtts.append(3000.0)
+    assert link.window() == 16  # capped
+
+
+def test_frames_the_worker_skipped_dont_block_the_link(worker: Any, tmp_path: Path) -> None:
+    # Frames sent far faster than the worker renders: it keeps only the newest and skips the
+    # rest, which never come back. With a wide window they must not count as "on their way"
+    # for ever, or the video would freeze (they're settled when a newer frame comes back).
+    url, _ = worker
+    r = RemoteRenderer(url, TOKEN, _settings(tmp_path), (640, 360))
+    try:
+        track = TrackingResult(t_ms=0, frame_index=0, width=640, height=360)
+        assert _wait(lambda: r.link.ready), r.link.error
+        r.link._rtts.extend([1000.0] * 5)  # as if far away: window = 16
+        assert r.link.window() == 16
+        for i in range(300):  # a burst, no pause: most are skipped by the worker
+            r.render(_frame(i), track)
+        assert _wait(lambda: len(r.link._sent) < 16)  # skipped frames settled, link not stuck
+        before = r.frames_back
+        for i in range(300, 330):
+            r.render(_frame(i), track)
+            time.sleep(0.03)
+        assert _wait(lambda: r.frames_back > before + 5)  # pictures keep coming
+    finally:
+        r.close()

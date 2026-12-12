@@ -1,7 +1,10 @@
 """One WebSocket to the cloud worker, run on a background thread (callers stay synchronous).
 
-Video uses "newest only": at most ``max_in_flight`` frames are on their way; a newer frame
-replaces one that hasn't been sent yet, so a slow link adds no growing delay. Audio blocks are
+Video uses "newest only": a newer frame replaces one that hasn't been sent yet, so a slow link
+adds no growing delay. How many frames may be on their way at once follows the measured round
+trip: enough to fill it at the camera's frame rate (a far data center takes ~0.4 s; with only 2
+frames in flight, just ~5 new pictures a second came back, first real test 2026-12-12), never
+fewer than ``max_in_flight`` nor more than ``max_window``. Audio blocks are
 all sent in order (bounded queue; if the link stalls, the oldest blocks are dropped).
 
 If the connection drops, the link reconnects with back-off until ``close()``; ``state`` tells
@@ -19,7 +22,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from common.timing import now_ms
 from engine.cloud import protocol as p
+
+LOST_MS = 2000.0
 
 log = logging.getLogger(__name__)
 
@@ -43,12 +49,16 @@ class CloudLink:
         on_control: OnControl | None = None,
         files: dict[str, Path] | None = None,
         max_in_flight: int = 2,
+        max_window: int = 16,
+        target_fps: float = 30.0,
         audio_queue: int = 64,
         ready_timeout_s: float = 300.0,
     ) -> None:
         self.url, self.token, self.role, self.settings = url, token, role, settings
         self.on_media, self.on_control = on_media, on_control
         self.max_in_flight = max_in_flight
+        self.max_window, self.target_fps = max_window, target_fps
+        self._rtts: deque[float] = deque(maxlen=60)
         self.ready_timeout_s = ready_timeout_s
         self.files = dict(files or {})
         self._file_info = {k: p.file_info(v) for k, v in self.files.items()}
@@ -58,7 +68,10 @@ class CloudLink:
         self.connects = 0
         self._lock = threading.Lock()
         self._video_slot: bytes | None = None
-        self._in_flight = 0
+        self._sent: deque[tuple[int, float]] = deque()
+        """Frames on their way (number, time sent). A frame coming back also settles every older
+        one: the worker keeps only the newest frame, so skipped ones never come back. Any still
+        missing after ``LOST_MS`` count as lost (numbers can restart with the camera)."""
         self._audio: deque[bytes] = deque(maxlen=audio_queue)
         self._controls: deque[str] = deque(maxlen=32)
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -66,6 +79,15 @@ class CloudLink:
         self._closing = False
         self._thread = threading.Thread(target=self._thread_main, name=f"cloud-{role}",
                                         daemon=True)  # fmt: skip
+
+    def window(self) -> int:
+        """Frames allowed on their way: the fastest recent round trip (the network, without any
+        queueing) times the frame rate, plus one."""
+        if not self._rtts:
+            return self.max_in_flight
+        base_s = max(0.0, min(self._rtts)) / 1000.0
+        want = int(base_s * self.target_fps) + 1
+        return max(self.max_in_flight, min(self.max_window, want))
 
     # --- called from the engine thread -----------------------------------------------------
 
@@ -190,7 +212,8 @@ class CloudLink:
                     if self.on_control:
                         self.on_control(msg)
             with self._lock:
-                self._in_flight, self._video_slot = 0, None
+                self._sent.clear()
+                self._video_slot = None
                 self._audio.clear()
             self.state = "ready"
             log.info("cloud %s link ready (%s)", self.role, self.ready_info.get("device"))
@@ -216,7 +239,9 @@ class CloudLink:
             kind, seq, t_ms, payload = p.unpack(raw)
             if kind == p.VIDEO:
                 with self._lock:
-                    self._in_flight = max(0, self._in_flight - 1)
+                    while self._sent and self._sent[0][0] <= seq:
+                        self._sent.popleft()
+                    self._rtts.append(now_ms() - t_ms)
                 self._poke()
             self.on_media(kind, seq, t_ms, payload)
             if self._closing:
@@ -232,10 +257,13 @@ class CloudLink:
                 self._controls.clear()
                 out.extend(self._audio)
                 self._audio.clear()
-                if self._video_slot is not None and self._in_flight < self.max_in_flight:
+                now = now_ms()
+                while self._sent and now - self._sent[0][1] > LOST_MS:
+                    self._sent.popleft()
+                if self._video_slot is not None and len(self._sent) < self.window():
                     out.append(self._video_slot)
+                    self._sent.append((p.unpack(self._video_slot)[1], now))
                     self._video_slot = None
-                    self._in_flight += 1
             for m in out:
                 await ws.send(m)
             if not out:
