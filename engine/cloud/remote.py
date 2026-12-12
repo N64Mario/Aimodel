@@ -105,9 +105,9 @@ class RemoteRenderer:
                 img = p.decode_jpeg(data)
                 w, h = self.out_size
                 if img.shape[1] != w or img.shape[0] != h:  # the cloud sends it smaller
-                    import cv2
+                    from engine.output.video import letterbox
 
-                    img = cv2.resize(img, (w, h), interpolation=cv2.INTER_LINEAR)
+                    img = letterbox(img, w, h)  # keep the shape: never stretch the character
                 self._latest_img = img
             except ValueError:
                 log.warning("bad frame from the cloud worker")

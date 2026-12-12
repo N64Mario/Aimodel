@@ -328,3 +328,23 @@ def test_cloud_sends_pictures_back_smaller_and_the_pc_enlarges_them(
         assert out.shape == (1080, 1920, 3) and out.mean() > 0
     finally:
         r.close()
+
+
+def test_a_picture_of_another_shape_is_not_stretched(worker: Any, tmp_path: Path) -> None:
+    # The cloud can send a portrait picture (the character's own shape); stretching it to
+    # 16:9 widened the character (owner, 2026-12-12). It must be fitted with bars instead.
+    from engine.cloud import protocol as p
+
+    url, _ = worker
+    r = RemoteRenderer(url, TOKEN, _settings(tmp_path), (1920, 1080))
+    try:
+        portrait = np.full((768, 512, 3), 200, np.uint8)
+        r._on_media(p.VIDEO, 1, 0.0, memoryview(p.encode_jpeg(portrait, 90)))
+        track = TrackingResult(t_ms=0, frame_index=0, width=640, height=360)
+        out = r.render(_frame(0), track)
+        assert out.shape == (1080, 1920, 3)
+        assert out[:, :300].max() < 10 and out[:, -300:].max() < 10  # black bars at the sides
+        assert out[540, 960].min() > 150  # the picture itself in the middle, 720 wide
+        assert out[540, 960 - 350].min() > 150 and out[540, 960 + 350].min() > 150
+    finally:
+        r.close()
