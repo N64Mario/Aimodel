@@ -50,7 +50,9 @@ class FakeProvider:
             self.specs.append(spec)
             price = next((pl.price_hr for pl in self.plan_list if pl.id == spec.gpu_id), 1.0)
             pid = f"pod{next(self._ids)}"
-            pod = PodInfo(pid, spec.name, "PROVISIONING", price, f"wss://{pid}-{spec.port}.test")
+            direct = "wss://10.0.0.1:40123" if spec.tcp_ports else None
+            pod = PodInfo(pid, spec.name, "PROVISIONING", price, f"wss://{pid}-{spec.port}.test",
+                          direct_url=direct)  # fmt: skip
             self.pods[pid] = pod
             return pod
 

@@ -348,3 +348,88 @@ def test_a_picture_of_another_shape_is_not_stretched(worker: Any, tmp_path: Path
         assert out[540, 960 - 350].min() > 150 and out[540, 960 + 350].min() > 150
     finally:
         r.close()
+
+
+@pytest.fixture
+def direct_worker(tmp_path: Path) -> Iterator[tuple[str, str, WorkerServer]]:
+    """A worker on TLS with a fresh certificate, like the pod's direct port."""
+    from engine.cloud.tls import make_cert, server_context
+
+    cert, key = make_cert()
+    port = _free_port()
+    server = WorkerServer(TOKEN, tmp_path / "pod")
+    ctx = server_context(cert, key, tmp_path / "tls")
+    loop = asyncio.new_event_loop()
+    task: list[Any] = []
+
+    def run() -> None:
+        asyncio.set_event_loop(loop)
+        task.append(loop.create_task(serve_forever(server, "127.0.0.1", port, ssl=ctx)))
+        with contextlib.suppress(asyncio.CancelledError):
+            loop.run_until_complete(task[0])
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    for _ in range(100):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                break
+        time.sleep(0.05)
+    yield f"wss://127.0.0.1:{port}", cert, server
+    loop.call_soon_threadsafe(task[0].cancel)
+    t.join(timeout=5)
+
+
+def test_direct_connection_is_used_and_encrypted(direct_worker: Any, tmp_path: Path) -> None:
+    direct, cert, _ = direct_worker
+    r = RemoteRenderer(
+        "ws://127.0.0.1:9", TOKEN, _settings(tmp_path), (640, 360), direct=direct, cert=cert
+    )  # fmt: skip  (proxy address is dead on purpose)
+    try:
+        track = TrackingResult(t_ms=0, frame_index=0, width=640, height=360)
+        assert _wait(lambda: r.link.ready), r.link.error
+        assert r.link.route == "direct"
+        for i in range(20):
+            r.render(_frame(i), track)
+            time.sleep(0.03)
+        assert _wait(lambda: r.frames_back > 0)
+    finally:
+        r.close()
+
+
+def test_a_worker_with_another_certificate_is_not_trusted(
+    direct_worker: Any, worker: Any, tmp_path: Path
+) -> None:
+    # someone in between with their own certificate: the app must refuse it and use the proxy
+    from engine.cloud.tls import make_cert
+
+    direct, _cert, _ = direct_worker
+    proxy, _ = worker
+    other, _key = make_cert()
+    link = CloudLink(proxy, TOKEN, "video", _settings(tmp_path), on_media=lambda *a: None,
+                     direct=direct, cert=other)  # fmt: skip
+    link.start()
+    try:
+        assert _wait(lambda: link.ready), link.error
+        assert link.route == "proxy" and link.direct is None
+    finally:
+        link.close()
+
+
+def test_no_direct_address_means_the_proxy(worker: Any, tmp_path: Path) -> None:
+    url, _ = worker
+    link = CloudLink(
+        url,
+        TOKEN,
+        "audio",
+        _settings(tmp_path),
+        on_media=lambda *a: None,
+        direct="wss://127.0.0.1:9",
+        cert=None,
+    )  # fmt: skip  (no certificate)
+    link.start()
+    try:
+        assert _wait(lambda: link.ready), link.error
+        assert link.route == "proxy"
+    finally:
+        link.close()

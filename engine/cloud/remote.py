@@ -71,6 +71,8 @@ class RemoteRenderer:
         jpeg_quality: int = 80,
         link: CloudLink | None = None,
         files: dict[str, Path] | None = None,
+        direct: str | None = None,
+        cert: str | None = None,
     ) -> None:
         self.out_size = out_size
         self.quality = jpeg_quality
@@ -82,7 +84,8 @@ class RemoteRenderer:
         self.frames_back = 0
         fps = float((settings.get("video") or {}).get("fps") or 30)
         self.link = link or CloudLink(url, token, "video", settings, on_media=self._on_media,
-                                      files=files, target_fps=fps)  # fmt: skip
+                                      files=files, target_fps=fps, direct=direct,
+                                      cert=cert)  # fmt: skip
         if link is None:
             self.link.start()
 
@@ -157,6 +160,8 @@ class RemoteVoice:
         max_blocks: int = 15,
         link: CloudLink | None = None,
         files: dict[str, Path] | None = None,
+        direct: str | None = None,
+        cert: str | None = None,
     ) -> None:
         self.prefill, self.max_blocks = prefill, max_blocks
         self._lock = threading.Lock()
@@ -167,7 +172,7 @@ class RemoteVoice:
         self.underruns = 0
         self.dropped = 0
         self.link = link or CloudLink(url, token, "audio", settings, on_media=self._on_media,
-                                      files=files)  # fmt: skip
+                                      files=files, direct=direct, cert=cert)  # fmt: skip
         if link is None:
             self.link.start()
 

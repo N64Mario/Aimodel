@@ -229,7 +229,9 @@ class AudioService:
                 prefill = max(2, -(-120 // local.block_ms))
                 remote = self.remote = RemoteVoice(cloud["url"], cloud["token"], cloud_settings(s),
                                      prefill=prefill, max_blocks=prefill * 4,
-                                     files=cloud_files(s, "audio"))  # fmt: skip
+                                     files=cloud_files(s, "audio"),
+                                     direct=cloud.get("direct"),
+                                     cert=cloud.get("cert"))  # fmt: skip
                 chain = build_chain(local)
                 chain.processors.insert(1 if local.gate else 0, remote)
                 a = local

@@ -34,8 +34,21 @@ def main() -> int:
 
     watchdog = Watchdog(deadline, idle_s).start()
     server = WorkerServer(token, data_dir, watchdog)
+    direct = None
+    if os.environ.get(p.TLS_CERT_ENV) and os.environ.get(p.TLS_KEY_ENV):
+        from engine.cloud.tls import server_context
+
+        direct = server_context(os.environ[p.TLS_CERT_ENV], os.environ[p.TLS_KEY_ENV],
+                                data_dir / "tls")  # fmt: skip
+
+    async def both() -> None:
+        tasks = [serve_forever(server)]
+        if direct is not None:  # straight to the public IP, skipping the proxy (less delay)
+            tasks.append(serve_forever(server, port=p.DIRECT_PORT, ssl=direct))
+        await asyncio.gather(*tasks)
+
     try:
-        asyncio.run(serve_forever(server))
+        asyncio.run(both())
     except Exception:
         log.exception("worker crashed")
         return 1

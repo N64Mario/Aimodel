@@ -256,15 +256,17 @@ def _is_closed(e: BaseException) -> bool:
     return isinstance(e, ConnectionClosed)
 
 
-async def serve_forever(server: WorkerServer, host: str = "0.0.0.0", port: int = p.PORT) -> None:
+async def serve_forever(
+    server: WorkerServer, host: str = "0.0.0.0", port: int = p.PORT, ssl: Any = None
+) -> None:
     from websockets.asyncio.server import serve
 
     async with serve(
-        server.handler, host, port,
+        server.handler, host, port, ssl=ssl,
         process_request=server.process_request,
         max_size=256 * 1024 * 1024,  # files come in 4 MB pieces; older apps send whole files
         compression=None,
         ping_interval=15, ping_timeout=30,
     ) as srv:  # fmt: skip
-        log.info("worker listening on %s:%d", host, port)
+        log.info("worker listening on %s:%d%s", host, port, " (direct, TLS)" if ssl else "")
         await srv.serve_forever()
