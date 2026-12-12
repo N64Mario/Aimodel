@@ -300,3 +300,31 @@ def test_frames_the_worker_skipped_dont_block_the_link(worker: Any, tmp_path: Pa
         assert _wait(lambda: r.frames_back > before + 5)  # pictures keep coming
     finally:
         r.close()
+
+
+def test_cloud_sends_pictures_back_smaller_and_the_pc_enlarges_them(
+    worker: Any, tmp_path: Path
+) -> None:
+    from common.config import Settings
+    from engine.cloud.remote import cloud_settings
+
+    s = Settings(data_dir=tmp_path)
+    s.video.output_width, s.video.output_height = 1920, 1080
+    v = cloud_settings(s)["video"]
+    assert (v["output_width"], v["output_height"]) == (1280, 720)
+    s.video.output_width, s.video.output_height = 1280, 720
+    assert cloud_settings(s)["video"]["output_height"] == 720  # already small: unchanged
+
+    url, _ = worker
+    r = RemoteRenderer(url, TOKEN, _settings(tmp_path), (1920, 1080))  # worker sends 640x360
+    try:
+        track = TrackingResult(t_ms=0, frame_index=0, width=640, height=360)
+        assert _wait(lambda: r.link.ready), r.link.error
+        for i in range(20):
+            r.render(_frame(i), track)
+            time.sleep(0.03)
+        assert _wait(lambda: r.frames_back > 0)
+        out = r.render(_frame(21), track)
+        assert out.shape == (1080, 1920, 3) and out.mean() > 0
+    finally:
+        r.close()
