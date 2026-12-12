@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 
 F32 = npt.NDArray[np.float32]
 SEND_LONG_SIDE = 640
+CLOUD_MAX_HEIGHT = 720
+"""Pictures come back from the cloud at most this high (about 60 kB each, not 108 kB)."""
 """Camera frames go up at most this big: enough for tracking, light on the upload."""
 
 
@@ -100,7 +102,13 @@ class RemoteRenderer:
             data, self._latest = self._latest, None
         if data is not None:
             try:
-                self._latest_img = p.decode_jpeg(data)
+                img = p.decode_jpeg(data)
+                w, h = self.out_size
+                if img.shape[1] != w or img.shape[0] != h:  # the cloud sends it smaller
+                    import cv2
+
+                    img = cv2.resize(img, (w, h), interpolation=cv2.INTER_LINEAR)
+                self._latest_img = img
             except ValueError:
                 log.warning("bad frame from the cloud worker")
         if self._latest_img is not None:
@@ -238,4 +246,11 @@ def cloud_settings(s: Any) -> dict[str, Any]:
     data: dict[str, Any] = s.model_dump(mode="json")
     data.pop("data_dir", None)
     data.pop("paths", None)
+    video = data.get("video") or {}
+    w, h = int(video.get("output_width") or 0), int(video.get("output_height") or 0)
+    if h > CLOUD_MAX_HEIGHT and w > 0:
+        # The character is drawn ~768 high; a full-HD picture back over a long route (Uganda to
+        # Romania, 2026-12-12) was ~27 Mbit/s and added lag. The PC enlarges it again.
+        video["output_width"] = round(w * CLOUD_MAX_HEIGHT / h / 2) * 2
+        video["output_height"] = CLOUD_MAX_HEIGHT
     return data
