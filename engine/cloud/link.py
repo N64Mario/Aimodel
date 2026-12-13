@@ -196,14 +196,14 @@ class CloudLink:
         from websockets.asyncio.client import connect
 
         self._got_ready = False
-        ssl = None
-        if cert is not None:
+        extra: dict[str, Any] = {}
+        if cert is not None:  # pass ssl only for the direct route: None breaks wss:// (proxy)
             from engine.cloud.tls import client_context
 
-            ssl = client_context(cert)
+            extra["ssl"] = client_context(cert)
         async with connect(
             f"{url.rstrip('/')}/{self.role}",
-            ssl=ssl,
+            **extra,
             open_timeout=8 if cert is not None else 20,
             ping_interval=15,
             ping_timeout=20,

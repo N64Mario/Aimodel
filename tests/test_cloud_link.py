@@ -433,3 +433,21 @@ def test_no_direct_address_means_the_proxy(worker: Any, tmp_path: Path) -> None:
         assert link.route == "proxy"
     finally:
         link.close()
+
+
+def test_the_proxy_route_passes_no_ssl_argument(monkeypatch: Any, tmp_path: Path) -> None:
+    # ssl=None with a wss:// proxy address made websockets refuse every connection (first
+    # direct-route test, 2026-12-12); only the direct route passes its own context.
+    import websockets.asyncio.client as wc
+
+    seen: list[dict[str, Any]] = []
+
+    def fake_connect(url: str, **kw: Any) -> Any:
+        seen.append(kw)
+        raise OSError("stop here")
+
+    monkeypatch.setattr(wc, "connect", fake_connect)
+    link = CloudLink("wss://pod-8765.proxy.example", TOKEN, "video", {}, on_media=lambda *a: None)
+    with pytest.raises(OSError):
+        asyncio.run(link._session(link.url, None))
+    assert "ssl" not in seen[0]
