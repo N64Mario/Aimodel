@@ -517,3 +517,13 @@ def test_smoothing_can_be_turned_off() -> None:
     track = TrackingResult(t_ms=0, frame_index=0, width=64, height=64)
     r._on_media(p.VIDEO, 1, 0.0, memoryview(p.encode_jpeg(np.full((64, 64, 3), 200, np.uint8), 95)))
     assert abs(int(r.render(_frame(0), track).mean()) - 200) < 8
+
+
+def test_pc_only_settings_are_not_sent_to_the_pod(tmp_path: Path) -> None:
+    # a pod built before "sync_to_video" refused the whole session (2026-12-12)
+    from common.config import Settings
+    from engine.cloud.remote import cloud_settings
+
+    data = cloud_settings(Settings(data_dir=tmp_path))
+    assert "sync_to_video" not in data["audio"]
+    Settings(**data)  # still valid settings for the pod

@@ -28,6 +28,8 @@ SEND_LONG_SIDE = 512
 SEND_QUALITY = 75
 """Camera pictures go up at most 512 px (the pod only tracks the face in them): ~15 kB, not
 ~30 kB; an 11.6 Mbit/s upload (owner, 2026-12-12) otherwise queues them and adds delay."""
+PC_ONLY = [("audio", "sync_to_video")]
+"""Settings added after a worker image that the pod never needs (sent without them)."""
 CLOUD_MAX_HEIGHT = 720
 """Pictures come back from the cloud at most this high (about 60 kB each, not 108 kB)."""
 """Camera frames go up at most this big: enough for tracking, light on the upload."""
@@ -303,6 +305,9 @@ def cloud_settings(s: Any) -> dict[str, Any]:
     data: dict[str, Any] = s.model_dump(mode="json")
     data.pop("data_dir", None)
     data.pop("paths", None)
+    # PC-only settings: the pod doesn't use them, and older pods refuse fields they don't know
+    for section, key in PC_ONLY:
+        (data.get(section) or {}).pop(key, None)
     video = data.get("video") or {}
     w, h = int(video.get("output_width") or 0), int(video.get("output_height") or 0)
     if h > CLOUD_MAX_HEIGHT and w > 0:
