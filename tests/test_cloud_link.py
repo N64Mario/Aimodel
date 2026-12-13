@@ -466,3 +466,54 @@ def test_the_proxy_route_passes_no_ssl_argument(monkeypatch: Any, tmp_path: Path
     with pytest.raises(OSError):
         asyncio.run(link._session(link.url, None))
     assert "ssl" not in seen[0]
+
+
+class _IdleLink:
+    ready, state, route, error = False, "ready", "direct", None
+
+    def send_video(self, *a: Any) -> bool:
+        return True
+
+    def window(self) -> int:
+        return 2
+
+    def close(self) -> None:
+        pass
+
+
+def test_pictures_are_shown_at_a_steady_delay() -> None:
+    # pictures come back unevenly (one late, two together); each is shown when its filmed
+    # time + a steady delay comes, so motion keeps the camera's own rhythm
+    from common.timing import now_ms
+    from engine.cloud import protocol as p
+
+    r = RemoteRenderer("x", TOKEN, {}, (64, 64), link=_IdleLink())  # type: ignore[arg-type]
+    track = TrackingResult(t_ms=0, frame_index=0, width=64, height=64)
+    r._recent.extend([300.0] * 20)
+    now = now_ms()
+
+    def pic(level: int, filmed: float) -> None:
+        img = np.full((64, 64, 3), level, np.uint8)
+        with r._lock:
+            r._pending.append((filmed, p.encode_jpeg(img, 95)))
+
+    pic(60, now - 400)  # its moment has passed
+    pic(120, now - 320)  # passed too: the newer of the two is shown
+    pic(240, now - 100)  # filmed 0.1 s ago: waits ~0.2 s
+    out = r.render(_frame(0), track)
+    assert abs(int(out.mean()) - 120) < 8
+    assert 290 < r.playout_ms() < 310
+    assert len(r._pending) == 1  # the newest still waits for its moment
+    assert r.latency_ms()[0] >= 290  # the voice is held back to this
+    time.sleep(0.25)
+    out = r.render(_frame(1), track)
+    assert abs(int(out.mean()) - 240) < 8
+
+
+def test_smoothing_can_be_turned_off() -> None:
+    from engine.cloud import protocol as p
+
+    r = RemoteRenderer("x", TOKEN, {}, (64, 64), link=_IdleLink(), smooth=False)  # type: ignore[arg-type]
+    track = TrackingResult(t_ms=0, frame_index=0, width=64, height=64)
+    r._on_media(p.VIDEO, 1, 0.0, memoryview(p.encode_jpeg(np.full((64, 64, 3), 200, np.uint8), 95)))
+    assert abs(int(r.render(_frame(0), track).mean()) - 200) < 8

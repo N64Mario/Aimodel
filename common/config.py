@@ -57,6 +57,8 @@ class VideoConfig(_Section):
 
 class AudioConfig(_Section):
     source: Literal["mic", "file"] = "mic"
+    sync_to_video: bool = True
+    """On the cloud GPU: hold the voice back so it reaches viewers together with the lips."""
     input_device: str | None = None
     """Device name substring; ``None`` = system default."""
     output_device: str | None = "CABLE Input"

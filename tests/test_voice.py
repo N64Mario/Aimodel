@@ -259,3 +259,61 @@ def test_wav_roundtrip(tmp_path: Path) -> None:
     y, sr = read_wav(p)
     assert sr == SR
     assert np.allclose(x, y, atol=1e-4)
+
+
+# --- voice held back to match the lips (cloud) --------------------------------------------------
+
+
+def test_sync_delay_holds_the_voice_back_exactly() -> None:
+    from engine.voice.dsp import SyncDelay
+
+    sr, n = 48000, 480
+    d = SyncDelay(sr, delay_ms=100)  # 4800 samples
+    x = np.arange(20 * n, dtype=np.float32) / (20 * n)
+    out = np.concatenate([d.process(x[i : i + n].copy()) for i in range(0, len(x), n)])
+    assert np.allclose(out[:4800], 0.0)
+    assert np.allclose(out[4800:], x[: len(x) - 4800])
+
+
+def test_sync_delay_changes_without_jumps() -> None:
+    from engine.voice.dsp import SyncDelay
+
+    sr, n = 48000, 480
+    d = SyncDelay(sr)
+    t = np.arange(60 * n) / sr
+    x = (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    outs = []
+    for k, i in enumerate(range(0, len(x), n)):
+        if k == 20:
+            d.set_delay_ms(250)
+        if k == 40:
+            d.set_delay_ms(120)
+        outs.append(d.process(x[i : i + n].copy()))
+    out = np.concatenate(outs)
+    assert out.dtype == np.float32 and np.isfinite(out).all()
+    assert np.abs(np.diff(out)).max() < 0.1  # crossfaded: no click (a 220 Hz sine moves < 0.015)
+    assert d.delay_ms == 120.0
+    # before any delay is set, the voice passes straight through
+    d2 = SyncDelay(sr)
+    blk = x[:n].copy()
+    assert np.array_equal(d2.process(blk.copy()), blk)
+
+
+def test_sync_delay_is_set_live_and_clamped() -> None:
+    from engine.voice.dsp import Chain, SyncDelay
+    from engine.voice.setup import apply_live_update
+
+    d = SyncDelay(48000)
+    apply_live_update(Chain([d]), {"sync_delay_ms": 340})
+    assert d.delay_ms == 340.0
+    d.set_delay_ms(5000)
+    assert d.delay_ms == 1000.0
+
+
+def test_voice_is_held_back_by_the_difference() -> None:
+    from app.controller import sync_delay
+
+    assert sync_delay(None, 100.0) is None
+    assert sync_delay(430.0, 190.0) == 240.0  # video 0.43 s, voice 0.19 s
+    assert sync_delay(100.0, 300.0) == 0.0  # the voice is already later: never negative
+    assert sync_delay(5000.0, 0.0) == 1000.0

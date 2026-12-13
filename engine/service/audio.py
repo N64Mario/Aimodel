@@ -172,6 +172,8 @@ class AudioService:
                     underruns=r.underruns,
                     level_db=r.input_level_db,
                     cloud_ms=remote.rtt.summary().p50 if remote is not None else None,
+                    cloud_buffer_ms=len(remote._buf) * r.block_ms if remote is not None else None,
+                    sync_ms=_sync_ms(chain),
                     cloud_link=remote.link.state if remote is not None else None,
                     t=t,
                 )
@@ -246,6 +248,10 @@ class AudioService:
             if stop.is_set():
                 return
             lc = loop_config(a)
+            if remote is not None and s.audio.sync_to_video:
+                from engine.voice.dsp import SyncDelay
+
+                chain.processors.append(SyncDelay(lc.sample_rate))  # set live by the app
             on_block = MouthFeed(self.mouth, lc.sample_rate, lc.block_n) if self.mouth else None
             core = VoiceCore(lc, chain, on_block=on_block)
             io = DeviceIO(core, input_device=None if in_dev is None else in_dev.index,
@@ -289,3 +295,10 @@ class AudioService:
                 remote.close()
             if not failed:
                 self._set_state("stopped")
+
+
+def _sync_ms(chain: Any) -> float | None:
+    """How long the voice is held back to match the lips (``None`` = no delay stage)."""
+    from engine.voice.dsp import SyncDelay
+
+    return next((pr.delay_ms for pr in chain.processors if isinstance(pr, SyncDelay)), None)

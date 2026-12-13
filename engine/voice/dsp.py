@@ -118,3 +118,46 @@ class Chain:
         for p in self.processors:
             block = p.process(block)
         return block
+
+
+class SyncDelay:
+    """Holds the voice back so it reaches viewers together with the lips (cloud video arrives
+    ~0.3-0.4 s after the cloud voice). The delay can change while running: each change is
+    crossfaded over one block, so it doesn't click."""
+
+    MAX_MS = 1000.0
+
+    def __init__(self, sample_rate: int, delay_ms: float = 0.0) -> None:
+        self.sr = sample_rate
+        self._hist: F32 = np.zeros(int(sample_rate * self.MAX_MS / 1000) + 1, np.float32)
+        self._cur = self._target = self._samples(delay_ms)
+
+    def _samples(self, ms: float) -> int:
+        return round(max(0.0, min(self.MAX_MS, float(ms))) * self.sr / 1000)
+
+    @property
+    def delay_ms(self) -> float:
+        return self._target * 1000.0 / self.sr
+
+    def set_delay_ms(self, ms: float) -> None:
+        self._target = self._samples(ms)
+
+    def _read(self, buf: F32, n: int, d: int) -> F32:
+        end = len(buf) - d
+        return buf[end - n : end]
+
+    def process(self, block: F32) -> F32:
+        n = len(block)
+        if self._cur == 0 and self._target == 0:
+            if n:
+                self._hist = np.concatenate([self._hist[n:], block]).astype(np.float32)
+            return block
+        buf: F32 = np.concatenate([self._hist, block]).astype(np.float32, copy=False)
+        out = self._read(buf, n, self._cur)
+        if self._target != self._cur:
+            new = self._read(buf, n, self._target)
+            fade = np.linspace(0.0, 1.0, n, dtype=np.float32)
+            out = (out * (1.0 - fade) + new * fade).astype(np.float32)
+            self._cur = self._target
+        self._hist = buf[n:]
+        return out.astype(np.float32, copy=False)
