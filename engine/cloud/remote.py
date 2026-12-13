@@ -72,6 +72,7 @@ class RemoteRenderer:
         out_size: tuple[int, int],
         *,
         jpeg_quality: int = 80,
+        smooth: bool = True,
         link: CloudLink | None = None,
         files: dict[str, Path] | None = None,
         direct: str | None = None,
@@ -81,6 +82,11 @@ class RemoteRenderer:
         self.quality = jpeg_quality
         self._lock = threading.Lock()
         self._latest: bytes | None = None
+        self._pending: collections.deque[tuple[float, bytes]] = collections.deque(maxlen=32)
+        """Pictures back from the cloud, waiting for their moment (filmed time + steady delay)."""
+        self.smooth = smooth
+        self._recent: collections.deque[float] = collections.deque(maxlen=90)  # ~3 s of trips
+        self._play_ms = 0.0
         self._latest_img: Image | None = None
         self._waiting = placeholder(*out_size, "Connecting to the cloud GPU...")
         self.rtt = LatencyStats(512)
@@ -96,9 +102,14 @@ class RemoteRenderer:
     def _on_media(self, kind: int, seq: int, t_ms: float, payload: memoryview) -> None:
         if kind != p.VIDEO:
             return
-        self.rtt.add(now_ms() - t_ms)
+        trip = now_ms() - t_ms
+        self.rtt.add(trip)
         with self._lock:
-            self._latest = bytes(payload)  # decoded on the engine thread, only if used
+            self._recent.append(trip)
+            if self.smooth:
+                self._pending.append((t_ms, bytes(payload)))
+            else:
+                self._latest = bytes(payload)  # decoded on the engine thread, only if used
             self.frames_back += 1
 
     def render(self, frame: Frame, track: TrackingResult, hud: list[str] | None = None) -> Image:
@@ -114,6 +125,8 @@ class RemoteRenderer:
                 log.info("cloud video: round trip p50 %.0f / p95 %.0f ms, %d in flight max, "
                          "%s", s.p50, s.p95, self.link.window(), self.link.route)  # fmt: skip
         with self._lock:
+            if self.smooth:
+                self._latest = self._due(now_ms()) or self._latest
             data, self._latest = self._latest, None
         if data is not None:
             try:
@@ -142,13 +155,40 @@ class RemoteRenderer:
             self._waiting = placeholder(*self.out_size, text)
         return self._waiting
 
+    def playout_ms(self) -> float:
+        """The steady delay pictures are shown at (0 until there are enough trips to judge)."""
+        return self._play_ms
+
+    def _update_playout(self) -> None:
+        # most recent trips fit in it (75th percentile): late pictures rarely cause a jump and
+        # none waits much longer than needed; it glides, so a change never jerks the motion
+        if len(self._recent) < 15:
+            return
+        want = min(float(np.percentile(self._recent, 75)), 1500.0)
+        self._play_ms = (
+            want if self._play_ms == 0.0 else self._play_ms + 0.05 * (want - self._play_ms)
+        )
+
+    def _due(self, now: float) -> bytes | None:
+        """The newest picture whose moment has come (called with the lock held)."""
+        self._update_playout()
+        delay = self._play_ms
+        due = None
+        while self._pending and self._pending[0][0] + delay <= now:
+            due = self._pending.popleft()[1]
+        if due is None and self._pending and delay == 0.0:
+            due = self._pending.pop()[1]
+            self._pending.clear()
+        return due
+
     def recalibrate(self) -> None:
         self.link.send_control(p.RECALIBRATE)
 
     def latency_ms(self) -> tuple[float, float]:
-        """Camera-to-screen round trip through the cloud (p50, p95)."""
+        """Camera-to-screen delay through the cloud (p50, p95): the steady playback delay when
+        smoothing is on (the voice is held back to match it)."""
         s = self.rtt.summary()
-        return s.p50, s.p95
+        return max(s.p50, self.playout_ms()), s.p95
 
     def close(self) -> None:
         self.link.close()

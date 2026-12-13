@@ -292,3 +292,30 @@ def test_cloud_without_key_says_so(tmp_path: Path, qapp: Any) -> None:
         assert msgs and msgs[0][0] == "error" and "key" in msgs[0][1]
     finally:
         ctl.shutdown()
+
+
+def test_voice_follows_the_cloud_video_delay(tmp_path: Path, qapp: Any) -> None:
+    from app.controller import Controller
+
+    st = _store(tmp_path)
+    st.settings.paths.ensure()
+    ctl = Controller(st)
+    sent: list[dict[str, Any]] = []
+    ctl.audio.update = lambda **f: sent.append(f)  # type: ignore[method-assign]
+    try:
+        ctl._cloud = {"url": "wss://x", "token": "t"}
+        ctl._engine_stats({"fps": 30, "cloud_ms": 390.0, "latency_p50": 40.0,
+                           "cloud_link": "ready"})  # fmt: skip
+        assert not sent  # the voice's delay isn't known yet
+        voice = {"delay_p50": 70.0, "cloud_ms": 60.0, "cloud_buffer_ms": 60.0, "sync_ms": 0.0,
+                 "cloud_link": "ready"}  # fmt: skip
+        ctl._engine_stats(voice)
+        assert sent == [{"sync_delay_ms": 240}]  # 430 - 190
+        ctl._engine_stats({**voice, "sync_ms": 240.0})
+        assert len(sent) == 1  # small changes are left alone
+        ctl._engine_stats({**voice, "sync_ms": 0.0})  # the voice engine restarted
+        assert sent[-1] == {"sync_delay_ms": 240}
+        ctl.stop_live()
+        assert ctl.sync_ms == 0.0 and ctl._video_ms is None
+    finally:
+        ctl.shutdown()

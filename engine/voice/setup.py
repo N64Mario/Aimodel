@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from common.config import AudioConfig
-from engine.voice.dsp import Chain, Gain, GateConfig, NoiseGate, Processor
+from engine.voice.dsp import Chain, Gain, GateConfig, NoiseGate, Processor, SyncDelay
 from engine.voice.loop import LoopConfig
 
 if TYPE_CHECKING:
@@ -148,6 +148,8 @@ def apply_live_update(chain: Chain, msg: dict[str, Any]) -> None:
             proc.params = dataclasses.replace(proc.params, **fields)
         elif isinstance(proc, NoiseGate) and "gate_open_db" in msg:
             proc.cfg = dataclasses.replace(proc.cfg, open_db=float(msg["gate_open_db"]))
+        elif isinstance(proc, SyncDelay) and "sync_delay_ms" in msg:
+            proc.set_delay_ms(float(msg["sync_delay_ms"]))
         elif isinstance(proc, Gain) and "output_gain_db" in msg:
             proc.factor = float(10 ** (float(msg["output_gain_db"]) / 20))
         elif hasattr(proc, "update") and voice and not isinstance(proc, (NoiseGate, Gain)):

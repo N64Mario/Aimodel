@@ -87,6 +87,10 @@ class Controller(QObject):
         )
         self._cloud: dict[str, str] | None = None  # {"url", "token"} once the worker is up
         self._link_ok_at = 0.0
+        self._video_ms: float | None = None
+        self._voice_ms: float | None = None
+        self.sync_ms = 0.0
+        """How long the voice is held back so it matches the lips (cloud only)."""
         self._link_timer = QTimer(self)
         self._link_timer.setInterval(1000)
         self._link_timer.timeout.connect(self._check_link)
@@ -175,6 +179,8 @@ class Controller(QObject):
         if self.cloud.active:
             self.cloud.stop("stopped by you")
         self._cloud = None
+        self._video_ms = self._voice_ms = None
+        self.sync_ms = 0.0
         self.live = False
         self.liveChanged.emit(False)
 
@@ -214,6 +220,22 @@ class Controller(QObject):
         # "connecting"/"uploading" = the worker is still loading: the link is alive
         if st.get("cloud_link") in ("ready", "connecting", "uploading"):
             self._link_ok_at = max(self._link_ok_at, time.monotonic())
+        if self._cloud is None or st.get("cloud_link") != "ready" or not st.get("cloud_ms"):
+            return
+        if "fps" in st:  # video: the cloud round trip + the PC's own part
+            self._video_ms = float(st["cloud_ms"]) + float(st.get("latency_p50") or 0.0)
+        elif "delay_p50" in st:  # voice: round trip + the playback buffer + the PC's own part
+            if st.get("sync_ms") is None:
+                return  # no delay stage (turned off): nothing to set
+            self.sync_ms = float(st["sync_ms"])  # what the engine really uses (0 after a restart)
+            self._voice_ms = (float(st["cloud_ms"]) + float(st.get("cloud_buffer_ms") or 0.0)
+                              + float(st.get("delay_p50") or 0.0))  # fmt: skip
+        if self.video_on and self.voice_on and self.settings.audio.sync_to_video:
+            target = sync_delay(self._video_ms, self._voice_ms)
+            if target is not None and abs(target - self.sync_ms) >= 30.0:
+                self.sync_ms = target
+                self.audio.update(sync_delay_ms=round(target))
+                log.info("voice held back %.0f ms to match the lips", target)
 
     def _check_link(self) -> None:
         if self._cloud is not None and self.cloud.active:
@@ -268,3 +290,10 @@ class Controller(QObject):
         self.training.shutdown()
         self.frame.close()
         self.mouth.close()
+
+
+def sync_delay(video_ms: float | None, voice_ms: float | None) -> float | None:
+    """How long to hold the voice back so it reaches viewers with the lips (0-1000 ms)."""
+    if video_ms is None or voice_ms is None:
+        return None
+    return max(0.0, min(1000.0, video_ms - voice_ms))
