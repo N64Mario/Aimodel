@@ -310,10 +310,15 @@ def test_voice_follows_the_cloud_video_delay(tmp_path: Path, qapp: Any) -> None:
         voice = {"delay_p50": 70.0, "cloud_ms": 60.0, "cloud_buffer_ms": 60.0, "sync_ms": 0.0,
                  "cloud_link": "ready"}  # fmt: skip
         ctl._engine_stats(voice)
+        ctl._engine_stats(voice)
+        assert not sent  # one or two readings aren't enough to judge
+        ctl._engine_stats(voice)
         assert sent == [{"sync_delay_ms": 240}]  # 430 - 190
-        ctl._engine_stats({**voice, "sync_ms": 240.0})
-        assert len(sent) == 1  # small changes are left alone
-        ctl._engine_stats({**voice, "sync_ms": 0.0})  # the voice engine restarted
+        for wobble in (20.0, 60.0, 0.0, 50.0):  # the voice's delay wobbles a little
+            ctl._engine_stats({**voice, "sync_ms": 240.0, "cloud_buffer_ms": 60.0 + wobble})
+        assert len(sent) == 1  # small wobbles are left alone
+        for _ in range(6):
+            ctl._engine_stats({**voice, "sync_ms": 0.0})  # the voice engine restarted
         assert sent[-1] == {"sync_delay_ms": 240}
         ctl.stop_live()
         assert ctl.sync_ms == 0.0 and ctl._video_ms is None

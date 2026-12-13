@@ -91,6 +91,7 @@ class Controller(QObject):
         self._voice_ms: float | None = None
         self.sync_ms = 0.0
         """How long the voice is held back so it matches the lips (cloud only)."""
+        self._sync_wants: list[float] = []
         self._link_timer = QTimer(self)
         self._link_timer.setInterval(1000)
         self._link_timer.timeout.connect(self._check_link)
@@ -181,6 +182,7 @@ class Controller(QObject):
         self._cloud = None
         self._video_ms = self._voice_ms = None
         self.sync_ms = 0.0
+        self._sync_wants = []
         self.live = False
         self.liveChanged.emit(False)
 
@@ -231,8 +233,14 @@ class Controller(QObject):
             self._voice_ms = (float(st["cloud_ms"]) + float(st.get("cloud_buffer_ms") or 0.0)
                               + float(st.get("delay_p50") or 0.0))  # fmt: skip
         if self.video_on and self.voice_on and self.settings.audio.sync_to_video:
-            target = sync_delay(self._video_ms, self._voice_ms)
-            if target is not None and abs(target - self.sync_ms) >= 30.0:
+            want = sync_delay(self._video_ms, self._voice_ms)
+            if want is None:
+                return
+            # the typical value over the last ~10 readings, changed only when clearly off:
+            # every change is a (crossfaded) jump in the sound, so not for every wobble
+            self._sync_wants = [*self._sync_wants[-9:], want]
+            target = sorted(self._sync_wants)[len(self._sync_wants) // 2]
+            if len(self._sync_wants) >= 3 and abs(target - self.sync_ms) >= SYNC_STEP_MS:
                 self.sync_ms = target
                 self.audio.update(sync_delay_ms=round(target))
                 log.info("voice held back %.0f ms to match the lips", target)
@@ -290,6 +298,10 @@ class Controller(QObject):
         self.training.shutdown()
         self.frame.close()
         self.mouth.close()
+
+
+SYNC_STEP_MS = 60.0
+"""The voice delay is changed only when it's this far off (smaller is hard to see)."""
 
 
 def sync_delay(video_ms: float | None, voice_ms: float | None) -> float | None:
