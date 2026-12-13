@@ -275,8 +275,23 @@ def test_frames_in_flight_follow_the_round_trip() -> None:
     link._rtts.extend([20.0, 25.0])  # a near data center
     assert link.window() == 2
     link._rtts.clear()
+    link._base_ms = float("inf")
     link._rtts.append(3000.0)
     assert link.window() == 16  # capped
+
+
+def test_fewer_frames_go_when_they_pile_up() -> None:
+    # Proton VPN test (2026-12-12): with 16 in flight the round trip grew to 11 s. When recent
+    # trips are far slower than the line's own delay, the window must shrink, not grow.
+    link = CloudLink("wss://x", TOKEN, "video", {}, on_media=lambda *a: None, target_fps=30)
+    link._rtts.extend([300.0] * 10)
+    assert link.window() == 10  # 0.3 s x 30 + 1
+    link._rtts.extend([1200.0] * 10)  # piling up
+    assert link.window() == 2  # 10 x 300 / 1200
+    link._rtts.extend([5000.0] * 10)
+    assert link.window() == 1
+    link._rtts.extend([310.0] * 10)  # drained: back to normal
+    assert link.window() == 10
 
 
 def test_frames_the_worker_skipped_dont_block_the_link(worker: Any, tmp_path: Path) -> None:
