@@ -221,11 +221,11 @@ class RunpodProvider:
             port = next((int(str(x).split("/")[0]) for x in ports if str(x).endswith("/http")),
                         None)  # fmt: skip
         direct = None
-        ip = d.get("publicIp")
         tcp = next((str(x).split("/")[0] for x in ports if str(x).endswith("/tcp")), None)
-        mapped = (d.get("portMappings") or {}).get(tcp) if tcp else None
-        if ip and mapped:
-            direct = f"wss://{ip}:{int(mapped)}"
+        # v2: live mapping in runtime.ports[] {private, public, type, ip} (GET /pods/{id} only)
+        for rp in (d.get("runtime") or {}).get("ports") or []:
+            if tcp and str(rp.get("private")) == tcp and rp.get("public") and rp.get("ip"):
+                direct = f"wss://{rp['ip']}:{int(rp['public'])}"
         return PodInfo(
             direct_url=direct,
             id=pid,

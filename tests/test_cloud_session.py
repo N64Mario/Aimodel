@@ -534,8 +534,11 @@ def test_runpod_exposes_the_direct_port_and_reads_the_public_address() -> None:
     rp, t = _rp([(201, {"id": "abc", "status": "PROVISIONING", "cost": 0.69,
                         "ports": ["8765/http", "8766/tcp"]}),
                  (200, {"id": "abc", "status": "RUNNING", "cost": 0.69,
-                        "ports": ["8765/http", "8766/tcp"], "publicIp": "203.0.113.7",
-                        "portMappings": {"8766": 40123}})])  # fmt: skip
+                        "ports": ["8765/http", "8766/tcp"],
+                        "runtime": {"uptime": 9, "ports": [
+                            {"private": 8765, "public": None, "type": "http", "ip": None},
+                            {"private": 8766, "public": 40123, "type": "tcp",
+                             "ip": "203.0.113.7"}]}})])  # fmt: skip
     pod = rp.create(PodSpec("aip-presenter-1", "img:1", "gpu", {}, 8765, tcp_ports=[8766]))
     assert t.calls[0][3]["ports"] == ["8765/http", "8766/tcp"]
     assert pod.direct_url is None  # no address yet while starting
