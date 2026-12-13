@@ -54,3 +54,14 @@ Type: filesandordirs; Name: "{app}\uv-cache"
 Type: files; Name: "{app}\prepare.log"
 Type: files; Name: "{app}\install-error.log"
 ; Your characters, voices and settings in %LOCALAPPDATA%\AIPresenter are kept.
+
+[Code]
+// The desktop icon needs the environment prepare.cmd makes: say so plainly if it failed,
+// instead of leaving an icon that does nothing.
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and not FileExists(ExpandConstant('{app}\.venv\Scripts\pythonw.exe')) then
+    MsgBox('AI Presenter could not finish setting up Python. Please check your internet ' +
+      'connection and run the installer again. Details: ' + ExpandConstant('{app}\prepare.log'),
+      mbError, MB_OK);
+end;
