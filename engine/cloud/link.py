@@ -59,13 +59,19 @@ class CloudLink:
         self.url, self.token, self.role, self.settings = url, token, role, settings
         self.on_media, self.on_control = on_media, on_control
         self.max_in_flight = max_in_flight
-        self.max_window, self.target_fps = max_window, target_fps
+        import os
+
+        env_max = os.environ.get("AIP_CLOUD_MAX_WINDOW")  # for delay tests only
+        self.max_window = int(env_max) if env_max else max_window
+        self.max_in_flight = min(self.max_in_flight, self.max_window)
+        self.target_fps = target_fps
         self.direct = direct if direct and cert else None
         """``wss://ip:port`` straight to the pod; on any trouble before READY, the proxy is used."""
         self._cert = cert
         self.route = "proxy"
         self._got_ready = False
         self._rtts: deque[float] = deque(maxlen=60)
+        self._base_ms = float("inf")
         self.ready_timeout_s = ready_timeout_s
         self.files = dict(files or {})
         self._file_info = {k: p.file_info(v) for k, v in self.files.items()}
@@ -92,8 +98,16 @@ class CloudLink:
         queueing) times the frame rate, plus one."""
         if not self._rtts:
             return self.max_in_flight
-        base_s = max(0.0, min(self._rtts)) / 1000.0
-        want = int(base_s * self.target_fps) + 1
+        # the line's own delay: the fastest trip seen this session (queues only add to it)
+        self._base_ms = min(self._base_ms, min(self._rtts))
+        want = int(self._base_ms / 1000.0 * self.target_fps) + 1
+        # pictures piling up (recent trips much slower than the line's own delay): send fewer,
+        # never more; more would only lengthen the queue (Proton VPN test, 2026-12-12: the
+        # round trip grew to 11 s with 16 in flight)
+        last = sorted(list(self._rtts)[-10:])
+        recent = last[len(last) // 2]
+        if recent > 1.5 * self._base_ms + 50:
+            return max(1, min(self.max_window, int(want * self._base_ms / recent)))
         return max(self.max_in_flight, min(self.max_window, want))
 
     # --- called from the engine thread -----------------------------------------------------

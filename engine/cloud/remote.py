@@ -24,7 +24,10 @@ from engine.tracking.types import TrackingResult
 log = logging.getLogger(__name__)
 
 F32 = npt.NDArray[np.float32]
-SEND_LONG_SIDE = 640
+SEND_LONG_SIDE = 512
+SEND_QUALITY = 75
+"""Camera pictures go up at most 512 px (the pod only tracks the face in them): ~15 kB, not
+~30 kB; an 11.6 Mbit/s upload (owner, 2026-12-12) otherwise queues them and adds delay."""
 CLOUD_MAX_HEIGHT = 720
 """Pictures come back from the cloud at most this high (about 60 kB each, not 108 kB)."""
 """Camera frames go up at most this big: enough for tracking, light on the upload."""
@@ -82,6 +85,7 @@ class RemoteRenderer:
         self._waiting = placeholder(*out_size, "Connecting to the cloud GPU...")
         self.rtt = LatencyStats(512)
         self.frames_back = 0
+        self._logged_at = 0.0
         fps = float((settings.get("video") or {}).get("fps") or 30)
         self.link = link or CloudLink(url, token, "video", settings, on_media=self._on_media,
                                       files=files, target_fps=fps, direct=direct,
@@ -100,7 +104,15 @@ class RemoteRenderer:
     def render(self, frame: Frame, track: TrackingResult, hud: list[str] | None = None) -> Image:
         if self.link.ready:
             small = p.fit_long_side(frame.image, SEND_LONG_SIDE)
-            self.link.send_video(frame.index, frame.t_capture_ms, p.encode_jpeg(small, 85))
+            self.link.send_video(
+                frame.index, frame.t_capture_ms, p.encode_jpeg(small, SEND_QUALITY)
+            )
+            now = now_ms()
+            if now - self._logged_at > 10_000 and len(self.rtt):
+                self._logged_at = now
+                s = self.rtt.summary()
+                log.info("cloud video: round trip p50 %.0f / p95 %.0f ms, %d in flight max, "
+                         "%s", s.p50, s.p95, self.link.window(), self.link.route)  # fmt: skip
         with self._lock:
             data, self._latest = self._latest, None
         if data is not None:
